@@ -47,6 +47,22 @@ func (m *AuthMiddleware) RequireAuth(next http.Handler) http.Handler {
 	})
 }
 
+// OptionalAuth identifies the caller when a valid Bearer token is present, and
+// otherwise lets the request through as a guest. It never rejects: use it for
+// public endpoints that add per-user fields for a logged-in caller.
+func (m *AuthMiddleware) OptionalAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if token := extractToken(r); token != "" {
+			if claims, err := services.ValidateAccessToken(token, m.jwtSecret); err == nil {
+				ctx := context.WithValue(r.Context(), UserIDContextKey, claims.UserID)
+				ctx = context.WithValue(ctx, EmailContextKey, claims.Email)
+				r = r.WithContext(ctx)
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func extractToken(r *http.Request) string {
 	authHeader := r.Header.Get("Authorization")
 	if authHeader == "" {
