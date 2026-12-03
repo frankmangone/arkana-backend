@@ -492,3 +492,94 @@ func TestGetIDsByPaths(t *testing.T) {
 		}
 	})
 }
+
+func TestToggleBookmark(t *testing.T) {
+	db := setupTestDB(t)
+	svc := services.NewPostService(db, notifservices.NewNotificationService(db))
+	userID := insertTestUser(t, db, "bookmarker@example.com")
+	post, _ := svc.GetOrCreateByPath("bookmark-test-post")
+
+	t.Run("first toggle bookmarks", func(t *testing.T) {
+		bookmarked, err := svc.ToggleBookmark(post.ID, userID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bookmarked {
+			t.Error("bookmarked = false, want true")
+		}
+	})
+
+	t.Run("second toggle removes the bookmark", func(t *testing.T) {
+		bookmarked, err := svc.ToggleBookmark(post.ID, userID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bookmarked {
+			t.Error("bookmarked = true, want false")
+		}
+	})
+
+	t.Run("bookmarks and reads are independent", func(t *testing.T) {
+		if _, err := svc.ToggleBookmark(post.ID, userID); err != nil {
+			t.Fatal(err)
+		}
+
+		statuses, err := svc.GetReadStatuses([]string{"bookmark-test-post"}, userID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if statuses["bookmark-test-post"] {
+			t.Error("bookmarking marked the post read")
+		}
+
+		if _, err := svc.ToggleRead(post.ID, userID); err != nil {
+			t.Fatal(err)
+		}
+		bookmarked, err := svc.ToggleBookmark(post.ID, userID) // clears the bookmark
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bookmarked {
+			t.Error("bookmarked = true, want false; the read flag leaked into bookmarks")
+		}
+	})
+}
+
+func TestListBookmarks(t *testing.T) {
+	db := setupTestDB(t)
+	svc := services.NewPostService(db, notifservices.NewNotificationService(db))
+	userID := insertTestUser(t, db, "lister@example.com")
+	otherID := insertTestUser(t, db, "lister-other@example.com")
+
+	first, _ := svc.GetOrCreateByPath("list-first")
+	second, _ := svc.GetOrCreateByPath("list-second")
+	readOnly, _ := svc.GetOrCreateByPath("list-read-only")
+	svc.ToggleBookmark(first.ID, userID)
+	svc.ToggleBookmark(second.ID, userID)
+	svc.ToggleRead(readOnly.ID, userID)
+	svc.ToggleBookmark(first.ID, otherID)
+
+	t.Run("returns the user's bookmarks newest first", func(t *testing.T) {
+		items, err := svc.ListBookmarks(userID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(items) != 2 {
+			t.Fatalf("len(items) = %d, want 2", len(items))
+		}
+		if items[0].Path != "list-second" || items[1].Path != "list-first" {
+			t.Errorf("order = [%s, %s], want [list-second, list-first]", items[0].Path, items[1].Path)
+		}
+	})
+
+	t.Run("returns an empty list when the user has none", func(t *testing.T) {
+		newUser := insertTestUser(t, db, "lister-empty@example.com")
+		items, err := svc.ListBookmarks(newUser)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if items == nil || len(items) != 0 {
+			t.Errorf("items = %v, want empty non-nil slice", items)
+		}
+	})
+}

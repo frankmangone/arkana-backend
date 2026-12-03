@@ -134,27 +134,28 @@ func (s *PostService) ToggleLike(postID, userID int) (bool, int, error) {
 	return liked, likeCount, nil
 }
 
-// ToggleRead marks a post as read/unread for the given user.
-func (s *PostService) ToggleRead(postID, userID int) (bool, error) {
-	var read bool
+// toggleFlag sets the flag if the user hasn't set it on the post, clears it
+// otherwise, and reports whether it is now set.
+func (s *PostService) toggleFlag(postID, userID int, flag models.Flag) (bool, error) {
+	var set bool
 	err := dbpkg.Transact(s.db, func(tx *sql.Tx) error {
 		qtx := s.queries.WithTx(tx)
 
-		exists, err := qtx.ReadExists(postID, userID)
+		exists, err := qtx.FlagExists(postID, userID, flag)
 		if err != nil {
 			return err
 		}
 
 		if !exists {
-			if err := qtx.InsertRead(postID, userID); err != nil {
+			if err := qtx.InsertFlag(postID, userID, flag); err != nil {
 				return err
 			}
-			read = true
+			set = true
 		} else {
-			if err := qtx.DeleteRead(postID, userID); err != nil {
+			if err := qtx.DeleteFlag(postID, userID, flag); err != nil {
 				return err
 			}
-			read = false
+			set = false
 		}
 		return nil
 	})
@@ -162,13 +163,28 @@ func (s *PostService) ToggleRead(postID, userID int) (bool, error) {
 		return false, err
 	}
 
-	return read, nil
+	return set, nil
+}
+
+// ToggleRead marks a post as read/unread for the given user.
+func (s *PostService) ToggleRead(postID, userID int) (bool, error) {
+	return s.toggleFlag(postID, userID, models.FlagRead)
 }
 
 // GetReadStatuses returns path -> read status for the given user across
 // many posts in one query.
 func (s *PostService) GetReadStatuses(paths []string, userID int) (map[string]bool, error) {
-	return s.queries.GetReadStatuses(paths, userID)
+	return s.queries.GetFlagStatuses(paths, userID, models.FlagRead)
+}
+
+// ToggleBookmark bookmarks/unbookmarks a post for the given user.
+func (s *PostService) ToggleBookmark(postID, userID int) (bool, error) {
+	return s.toggleFlag(postID, userID, models.FlagBookmark)
+}
+
+// ListBookmarks returns the user's bookmarked posts, most recent first.
+func (s *PostService) ListBookmarks(userID int) ([]models.FlaggedPost, error) {
+	return s.queries.ListFlaggedPaths(userID, models.FlagBookmark)
 }
 
 // GetPostInfo returns post info by path, including whether a specific user
@@ -188,7 +204,7 @@ func (s *PostService) GetPostInfo(path string, userID int) (*models.PostInfoResp
 		if err != nil {
 			return nil, err
 		}
-		read, err = s.queries.UserHasRead(postID, userID)
+		read, err = s.queries.FlagExists(postID, userID, models.FlagRead)
 		if err != nil {
 			return nil, err
 		}
