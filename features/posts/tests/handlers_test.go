@@ -293,7 +293,8 @@ func TestGetPostInfoHandler(t *testing.T) {
 			t.Fatalf("like failed: status = %d; body: %s", rec.Code, rec.Body.String())
 		}
 
-		req = httptest.NewRequest("GET", fmt.Sprintf("/api/posts/liked-post/info?user=%d", uid), nil)
+		req = httptest.NewRequest("GET", "/api/posts/liked-post/info", nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
 		rec = httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 
@@ -326,7 +327,8 @@ func TestGetPostInfoHandler(t *testing.T) {
 			t.Fatalf("mark read failed: status = %d; body: %s", rec.Code, rec.Body.String())
 		}
 
-		req = httptest.NewRequest("GET", fmt.Sprintf("/api/posts/read-info-post/info?user=%d", uid), nil)
+		req = httptest.NewRequest("GET", "/api/posts/read-info-post/info", nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
 		rec = httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 
@@ -339,6 +341,51 @@ func TestGetPostInfoHandler(t *testing.T) {
 
 		if !resp.Read {
 			t.Error("read = false, want true")
+		}
+	})
+
+	t.Run("does not reveal another user's status through ?user=", func(t *testing.T) {
+		insertTestPost(t, db, "private-status-post")
+		ownerID := insertTestUser(t, db, "owner@example.com")
+		ownerTok := generateTestJWT(t, ownerID, "owner@example.com")
+		for _, action := range []string{"like", "read"} {
+			req := httptest.NewRequest("POST", "/api/posts/private-status-post/"+action, nil)
+			req.Header.Set("Authorization", "Bearer "+ownerTok)
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%s failed: status = %d; body: %s", action, rec.Code, rec.Body.String())
+			}
+		}
+
+		otherID := insertTestUser(t, db, "snoop@example.com")
+		otherTok := generateTestJWT(t, otherID, "snoop@example.com")
+
+		cases := map[string]string{
+			"anonymous":          "",
+			"a different user":   "Bearer " + otherTok,
+			"an invalid token":   "Bearer not-a-real-token",
+			"a malformed header": "Basic abc",
+		}
+		for name, authHeader := range cases {
+			req := httptest.NewRequest("GET", fmt.Sprintf("/api/posts/private-status-post/info?user=%d", ownerID), nil)
+			if authHeader != "" {
+				req.Header.Set("Authorization", authHeader)
+			}
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%s: status = %d, want 200; body: %s", name, rec.Code, rec.Body.String())
+			}
+			var resp models.PostInfoResponse
+			json.NewDecoder(rec.Body).Decode(&resp)
+			if resp.Liked || resp.Read {
+				t.Errorf("%s: liked=%v read=%v, want both false (?user= must be ignored)", name, resp.Liked, resp.Read)
+			}
+			if resp.LikeCount != 1 {
+				t.Errorf("%s: like_count = %d, want 1 (the count stays public)", name, resp.LikeCount)
+			}
 		}
 	})
 

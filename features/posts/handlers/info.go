@@ -1,12 +1,12 @@
 package handlers
 
 import (
+	"arkana/features/auth/middlewares"
 	"arkana/features/posts/services"
 	"arkana/shared/httputil"
 	"errors"
 	"log"
 	"net/http"
-	"strconv"
 
 	"github.com/gorilla/mux"
 )
@@ -19,17 +19,14 @@ func NewInfoHandler(ps *services.PostService) *InfoHandler {
 	return &InfoHandler{postService: ps}
 }
 
-// GetPostInfo handles GET /api/posts/{path}/info?user=<id>
+// GetPostInfo handles GET /api/posts/{path}/info
+// The like count is public. liked and read are filled in only for the caller
+// identified by a valid Bearer token; guests get false for both.
 func (h *InfoHandler) GetPostInfo(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
 	path := vars["path"]
 
-	var userID int
-	if userIDStr := r.URL.Query().Get("user"); userIDStr != "" {
-		if id, err := strconv.Atoi(userIDStr); err == nil {
-			userID = id
-		}
-	}
+	userID, _ := middlewares.GetUserIDFromContext(r.Context())
 
 	log.Printf("[PostInfo] Request for path=%q userID=%d", path, userID)
 
