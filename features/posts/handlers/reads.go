@@ -77,3 +77,23 @@ func (h *ReadHandler) GetReadStatuses(w http.ResponseWriter, r *http.Request) {
 
 	httputil.WriteJSON(w, http.StatusOK, statuses)
 }
+
+// ListRecentReads handles GET /api/posts/reads/recent
+// Returns the authenticated user's read post paths with when each was marked
+// read, newest first.
+func (h *ReadHandler) ListRecentReads(w http.ResponseWriter, r *http.Request) {
+	userID, ok := middlewares.GetUserIDFromContext(r.Context())
+	if !ok {
+		httputil.WriteError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	items, err := h.postService.ListRecentReads(userID)
+	if err != nil {
+		log.Printf("[Read] Failed to list recent reads for user %d: %v", userID, err)
+		httputil.WriteError(w, http.StatusInternalServerError, "failed to list recent reads")
+		return
+	}
+
+	httputil.WriteJSON(w, http.StatusOK, items)
+}

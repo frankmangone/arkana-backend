@@ -20,6 +20,7 @@ func RegisterRoutes(router *mux.Router, ps *services.PostService, cs *services.C
 	router.Handle("/api/posts/{path:.*}/info", auth.OptionalAuth(http.HandlerFunc(infoHandler.GetPostInfo))).Methods("GET", "OPTIONS")
 	router.Handle("/api/posts/{path:.*}/like", auth.RequireAuth(http.HandlerFunc(likeHandler.ToggleLike))).Methods("POST", "OPTIONS")
 	router.Handle("/api/posts/reads", auth.RequireAuth(http.HandlerFunc(readHandler.GetReadStatuses))).Methods("GET", "OPTIONS")
+	router.Handle("/api/posts/reads/recent", auth.RequireAuth(http.HandlerFunc(readHandler.ListRecentReads))).Methods("GET", "OPTIONS")
 	router.Handle("/api/posts/bookmarks", auth.RequireAuth(http.HandlerFunc(bookmarkHandler.ListBookmarks))).Methods("GET", "OPTIONS")
 	router.Handle("/api/posts/{path:.*}/bookmark", auth.RequireAuth(http.HandlerFunc(bookmarkHandler.ToggleBookmark))).Methods("POST", "OPTIONS")
 	router.Handle("/api/posts/{path:.*}/read", auth.RequireAuth(http.HandlerFunc(readHandler.ToggleRead))).Methods("POST", "OPTIONS")

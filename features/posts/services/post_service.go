@@ -177,6 +177,12 @@ func (s *PostService) GetReadStatuses(paths []string, userID int) (map[string]bo
 	return s.queries.GetFlagStatuses(paths, userID, models.FlagRead)
 }
 
+// ListRecentReads returns every post the user has marked as read, most
+// recently read first.
+func (s *PostService) ListRecentReads(userID int) ([]models.FlaggedPost, error) {
+	return s.queries.ListFlaggedPaths(userID, models.FlagRead)
+}
+
 // ToggleBookmark bookmarks/unbookmarks a post for the given user.
 func (s *PostService) ToggleBookmark(postID, userID int) (bool, error) {
 	return s.toggleFlag(postID, userID, models.FlagBookmark)
