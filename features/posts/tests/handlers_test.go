@@ -504,6 +504,72 @@ func TestGetReadStatusesHandler(t *testing.T) {
 	})
 }
 
+func TestListRecentReadsHandler(t *testing.T) {
+	db := setupTestDB(t)
+	router := setupRouter(t, db)
+	userID := insertTestUser(t, db, "recentreads@example.com")
+	token := generateTestJWT(t, userID, "recentreads@example.com")
+	otherID := insertTestUser(t, db, "recentreads-other@example.com")
+	otherToken := generateTestJWT(t, otherID, "recentreads-other@example.com")
+	insertTestPost(t, db, "recent-a")
+	insertTestPost(t, db, "recent-b")
+	insertTestPost(t, db, "recent-saved")
+
+	post := func(path, action, tok string) {
+		req := httptest.NewRequest("POST", "/api/posts/"+path+"/"+action, nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s %s failed: status = %d; body: %s", action, path, rec.Code, rec.Body.String())
+		}
+	}
+	post("recent-a", "read", token)
+	post("recent-b", "read", token)
+	post("recent-saved", "bookmark", token)
+	post("recent-a", "read", otherToken)
+
+	t.Run("returns only the caller's reads, newest first", func(t *testing.T) {
+		req := httptest.NewRequest("GET", "/api/posts/reads/recent", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200; body: %s", rec.Code, rec.Body.String())
+		}
+
+		var items []models.FlaggedPost
+		json.NewDecoder(rec.Body).Decode(&items)
+		if len(items) != 2 || items[0].Path != "recent-b" || items[1].Path != "recent-a" {
+			t.Errorf("items = %+v, want [recent-b, recent-a] (bookmarks and other users excluded)", items)
+		}
+	})
+
+	t.Run("returns an empty array, not null, when nothing was read", func(t *testing.T) {
+		emptyID := insertTestUser(t, db, "recentreads-empty@example.com")
+		emptyToken := generateTestJWT(t, emptyID, "recentreads-empty@example.com")
+		req := httptest.NewRequest("GET", "/api/posts/reads/recent", nil)
+		req.Header.Set("Authorization", "Bearer "+emptyToken)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		if strings.TrimSpace(rec.Body.String()) != "[]" {
+			t.Errorf("body = %q, want []", rec.Body.String())
+		}
+	})
+
+	t.Run("rejects unauthenticated request", func(t *testing.T) {
+		req := httptest.NewRequest("GET", "/api/posts/reads/recent", nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusUnauthorized {
+			t.Errorf("status = %d, want 401", rec.Code)
+		}
+	})
+}
+
 func TestToggleBookmarkHandler(t *testing.T) {
 	db := setupTestDB(t)
 	router := setupRouter(t, db)
