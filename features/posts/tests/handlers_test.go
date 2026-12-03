@@ -456,3 +456,115 @@ func TestGetReadStatusesHandler(t *testing.T) {
 		}
 	})
 }
+
+func TestToggleBookmarkHandler(t *testing.T) {
+	db := setupTestDB(t)
+	router := setupRouter(t, db)
+	userID := insertTestUser(t, db, "bookmarkhandler@example.com")
+	token := generateTestJWT(t, userID, "bookmarkhandler@example.com")
+	insertTestPost(t, db, "bookmark-path")
+
+	t.Run("bookmarks a post", func(t *testing.T) {
+		req := httptest.NewRequest("POST", "/api/posts/bookmark-path/bookmark", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200; body: %s", rec.Code, rec.Body.String())
+		}
+
+		var resp models.ToggleBookmarkResponse
+		json.NewDecoder(rec.Body).Decode(&resp)
+		if !resp.Bookmarked {
+			t.Error("bookmarked = false, want true")
+		}
+	})
+
+	t.Run("removes the bookmark on second call", func(t *testing.T) {
+		req := httptest.NewRequest("POST", "/api/posts/bookmark-path/bookmark", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		var resp models.ToggleBookmarkResponse
+		json.NewDecoder(rec.Body).Decode(&resp)
+		if resp.Bookmarked {
+			t.Error("bookmarked = true, want false")
+		}
+	})
+
+	t.Run("rejects unauthenticated request", func(t *testing.T) {
+		req := httptest.NewRequest("POST", "/api/posts/bookmark-path/bookmark", nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusUnauthorized {
+			t.Errorf("status = %d, want 401", rec.Code)
+		}
+	})
+}
+
+func TestListBookmarksHandler(t *testing.T) {
+	db := setupTestDB(t)
+	router := setupRouter(t, db)
+	userID := insertTestUser(t, db, "listhandler@example.com")
+	token := generateTestJWT(t, userID, "listhandler@example.com")
+	otherID := insertTestUser(t, db, "listhandler-other@example.com")
+	otherToken := generateTestJWT(t, otherID, "listhandler-other@example.com")
+	insertTestPost(t, db, "list-a")
+	insertTestPost(t, db, "list-b")
+
+	bookmark := func(path, tok string) {
+		req := httptest.NewRequest("POST", "/api/posts/"+path+"/bookmark", nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("bookmark %s failed: status = %d; body: %s", path, rec.Code, rec.Body.String())
+		}
+	}
+	bookmark("list-a", token)
+	bookmark("list-b", token)
+	bookmark("list-a", otherToken)
+
+	t.Run("returns only the caller's bookmarks, newest first", func(t *testing.T) {
+		req := httptest.NewRequest("GET", "/api/posts/bookmarks", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200; body: %s", rec.Code, rec.Body.String())
+		}
+
+		var items []models.FlaggedPost
+		json.NewDecoder(rec.Body).Decode(&items)
+		if len(items) != 2 || items[0].Path != "list-b" || items[1].Path != "list-a" {
+			t.Errorf("items = %+v, want [list-b, list-a]", items)
+		}
+	})
+
+	t.Run("returns an empty array, not null, when there are none", func(t *testing.T) {
+		emptyID := insertTestUser(t, db, "listhandler-empty@example.com")
+		emptyToken := generateTestJWT(t, emptyID, "listhandler-empty@example.com")
+		req := httptest.NewRequest("GET", "/api/posts/bookmarks", nil)
+		req.Header.Set("Authorization", "Bearer "+emptyToken)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		if strings.TrimSpace(rec.Body.String()) != "[]" {
+			t.Errorf("body = %q, want []", rec.Body.String())
+		}
+	})
+
+	t.Run("rejects unauthenticated request", func(t *testing.T) {
+		req := httptest.NewRequest("GET", "/api/posts/bookmarks", nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusUnauthorized {
+			t.Errorf("status = %d, want 401", rec.Code)
+		}
+	})
+}

@@ -57,11 +57,12 @@ func setupTestDB(t *testing.T) *sql.DB {
 			FOREIGN KEY (post_id) REFERENCES posts(id),
 			FOREIGN KEY (user_id) REFERENCES users(id)
 		);
-		CREATE TABLE post_reads (
+		CREATE TABLE user_post_flags (
 			post_id  INTEGER NOT NULL,
 			user_id  INTEGER NOT NULL,
+			kind     TEXT NOT NULL,
 			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-			PRIMARY KEY (post_id, user_id),
+			PRIMARY KEY (post_id, user_id, kind),
 			FOREIGN KEY (post_id) REFERENCES posts(id),
 			FOREIGN KEY (user_id) REFERENCES users(id)
 		);

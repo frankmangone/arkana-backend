@@ -44,6 +44,24 @@ type ToggleReadResponse struct {
 	Read bool `json:"read"`
 }
 
+type ToggleBookmarkResponse struct {
+	Bookmarked bool `json:"bookmarked"`
+}
+
+// Flag is a per-user marker on a post, stored in user_post_flags.kind.
+type Flag string
+
+const (
+	FlagRead     Flag = "read"
+	FlagBookmark Flag = "bookmark"
+)
+
+// FlaggedPost is one post a user has flagged, with when they did it.
+type FlaggedPost struct {
+	Path      string    `json:"path"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type PostInfoResponse struct {
 	Path      string `json:"path"`
 	LikeCount int    `json:"like_count"`

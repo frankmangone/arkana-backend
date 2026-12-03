@@ -21,13 +21,13 @@ type PostQueries interface {
 	DecrementLikeCount(postID int) error
 	GetPostWriterUserID(postID int) (sql.NullInt64, error)
 	GetLikeCount(postID int) (int, error)
-	ReadExists(postID, userID int) (bool, error)
-	InsertRead(postID, userID int) error
-	DeleteRead(postID, userID int) error
-	GetReadStatuses(paths []string, userID int) (map[string]bool, error)
+	FlagExists(postID, userID int, flag models.Flag) (bool, error)
+	InsertFlag(postID, userID int, flag models.Flag) error
+	DeleteFlag(postID, userID int, flag models.Flag) error
+	GetFlagStatuses(paths []string, userID int, flag models.Flag) (map[string]bool, error)
+	ListFlaggedPaths(userID int, flag models.Flag) ([]models.FlaggedPost, error)
 	GetPostInfo(path string) (postID, likeCount int, err error)
 	UserHasLiked(postID, userID int) (bool, error)
-	UserHasRead(postID, userID int) (bool, error)
 	ListVisibleContentPage(limit, offset int) ([]models.AdminPostContentItem, int, error)
 	WithTx(tx *sql.Tx) PostQueries
 }
@@ -209,12 +209,12 @@ func (q *SQLPostQueries) GetLikeCount(postID int) (int, error) {
 	return likeCount, err
 }
 
-// ReadExists reports whether userID has already marked postID read.
-func (q *SQLPostQueries) ReadExists(postID, userID int) (bool, error) {
+// FlagExists reports whether userID has set flag on postID.
+func (q *SQLPostQueries) FlagExists(postID, userID int, flag models.Flag) (bool, error) {
 	var exists int
 	err := q.db.QueryRow(
-		"SELECT 1 FROM post_reads WHERE post_id = ? AND user_id = ?",
-		postID, userID,
+		"SELECT 1 FROM user_post_flags WHERE post_id = ? AND user_id = ? AND kind = ?",
+		postID, userID, string(flag),
 	).Scan(&exists)
 	if err == sql.ErrNoRows {
 		return false, nil
@@ -225,21 +225,27 @@ func (q *SQLPostQueries) ReadExists(postID, userID int) (bool, error) {
 	return true, nil
 }
 
-// InsertRead records a post as read.
-func (q *SQLPostQueries) InsertRead(postID, userID int) error {
-	_, err := q.db.Exec("INSERT INTO post_reads (post_id, user_id) VALUES (?, ?)", postID, userID)
+// InsertFlag sets a flag on a post for a user.
+func (q *SQLPostQueries) InsertFlag(postID, userID int, flag models.Flag) error {
+	_, err := q.db.Exec(
+		"INSERT INTO user_post_flags (post_id, user_id, kind) VALUES (?, ?, ?)",
+		postID, userID, string(flag),
+	)
 	return err
 }
 
-// DeleteRead removes a post's read marker.
-func (q *SQLPostQueries) DeleteRead(postID, userID int) error {
-	_, err := q.db.Exec("DELETE FROM post_reads WHERE post_id = ? AND user_id = ?", postID, userID)
+// DeleteFlag clears a flag on a post for a user.
+func (q *SQLPostQueries) DeleteFlag(postID, userID int, flag models.Flag) error {
+	_, err := q.db.Exec(
+		"DELETE FROM user_post_flags WHERE post_id = ? AND user_id = ? AND kind = ?",
+		postID, userID, string(flag),
+	)
 	return err
 }
 
-// GetReadStatuses returns path -> read status for the given user across
+// GetFlagStatuses returns path -> flag status for the given user across
 // many posts in one query.
-func (q *SQLPostQueries) GetReadStatuses(paths []string, userID int) (map[string]bool, error) {
+func (q *SQLPostQueries) GetFlagStatuses(paths []string, userID int, flag models.Flag) (map[string]bool, error) {
 	result := make(map[string]bool, len(paths))
 	for _, p := range paths {
 		result[p] = false
@@ -252,12 +258,13 @@ func (q *SQLPostQueries) GetReadStatuses(paths []string, userID int) (map[string
 	query := fmt.Sprintf(
 		`SELECT p.path_identifier
 		 FROM posts p
-		 JOIN post_reads r ON r.post_id = p.id
-		 WHERE p.path_identifier IN (%s) AND r.user_id = ?`,
+		 JOIN user_post_flags f ON f.post_id = p.id
+		 WHERE p.path_identifier IN (%s) AND f.user_id = ? AND f.kind = ?`,
 		dbpkg.Placeholders(len(paths)),
 	)
 
-	rows, err := q.db.Query(query, append(dbpkg.ToAny(paths), userID)...)
+	args := append(dbpkg.ToAny(paths), userID, string(flag))
+	rows, err := q.db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -272,6 +279,34 @@ func (q *SQLPostQueries) GetReadStatuses(paths []string, userID int) (map[string
 	}
 
 	return result, rows.Err()
+}
+
+// ListFlaggedPaths returns every post the user has flagged with flag,
+// most recently flagged first.
+func (q *SQLPostQueries) ListFlaggedPaths(userID int, flag models.Flag) ([]models.FlaggedPost, error) {
+	rows, err := q.db.Query(
+		`SELECT p.path_identifier, f.created_at
+		 FROM user_post_flags f
+		 JOIN posts p ON p.id = f.post_id
+		 WHERE f.user_id = ? AND f.kind = ?
+		 ORDER BY f.created_at DESC, f.rowid DESC`,
+		userID, string(flag),
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	items := []models.FlaggedPost{}
+	for rows.Next() {
+		var item models.FlaggedPost
+		if err := rows.Scan(&item.Path, &item.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+
+	return items, rows.Err()
 }
 
 // GetPostInfo returns a post's id and like_count by path. Returns
@@ -289,22 +324,6 @@ func (q *SQLPostQueries) UserHasLiked(postID, userID int) (bool, error) {
 	var exists int
 	err := q.db.QueryRow(
 		"SELECT 1 FROM post_likes WHERE post_id = ? AND user_id = ?",
-		postID, userID,
-	).Scan(&exists)
-	if err == sql.ErrNoRows {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return true, nil
-}
-
-// UserHasRead reports whether userID has read postID.
-func (q *SQLPostQueries) UserHasRead(postID, userID int) (bool, error) {
-	var exists int
-	err := q.db.QueryRow(
-		"SELECT 1 FROM post_reads WHERE post_id = ? AND user_id = ?",
 		postID, userID,
 	).Scan(&exists)
 	if err == sql.ErrNoRows {
