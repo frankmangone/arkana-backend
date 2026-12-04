@@ -62,6 +62,26 @@ type FlaggedPost struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+// ReadImport is one read a client recorded before the user had an account.
+type ReadImport struct {
+	Path   string
+	ReadAt time.Time
+}
+
+// ImportReadsRequest is the body of POST /api/posts/reads/import. ReadAt is
+// an optional RFC 3339 time; reads without one count as read now.
+type ImportReadsRequest struct {
+	Reads []struct {
+		Path   string `json:"path"`
+		ReadAt string `json:"read_at"`
+	} `json:"reads"`
+}
+
+// ImportReadsResponse reports how many reads were new to the account.
+type ImportReadsResponse struct {
+	Imported int `json:"imported"`
+}
+
 type PostInfoResponse struct {
 	Path      string `json:"path"`
 	LikeCount int    `json:"like_count"`
