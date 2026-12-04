@@ -5,6 +5,7 @@ import (
 	dbpkg "arkana/shared/db"
 	"database/sql"
 	"fmt"
+	"time"
 )
 
 type PostQueries interface {
@@ -23,6 +24,7 @@ type PostQueries interface {
 	GetLikeCount(postID int) (int, error)
 	FlagExists(postID, userID int, flag models.Flag) (bool, error)
 	InsertFlag(postID, userID int, flag models.Flag) error
+	InsertFlagIfAbsent(postID, userID int, flag models.Flag, at time.Time) (bool, error)
 	DeleteFlag(postID, userID int, flag models.Flag) error
 	GetFlagStatuses(paths []string, userID int, flag models.Flag) (map[string]bool, error)
 	ListFlaggedPaths(userID int, flag models.Flag) ([]models.FlaggedPost, error)
@@ -232,6 +234,24 @@ func (q *SQLPostQueries) InsertFlag(postID, userID int, flag models.Flag) error 
 		postID, userID, string(flag),
 	)
 	return err
+}
+
+// InsertFlagIfAbsent sets a flag as of at, leaving an existing flag (and its
+// time) untouched. It reports whether a new flag was written.
+func (q *SQLPostQueries) InsertFlagIfAbsent(postID, userID int, flag models.Flag, at time.Time) (bool, error) {
+	// Same layout CURRENT_TIMESTAMP writes, so ordering by created_at stays consistent.
+	result, err := q.db.Exec(
+		"INSERT OR IGNORE INTO user_post_flags (post_id, user_id, kind, created_at) VALUES (?, ?, ?, ?)",
+		postID, userID, string(flag), at.UTC().Format("2006-01-02 15:04:05"),
+	)
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return n > 0, nil
 }
 
 // DeleteFlag clears a flag on a post for a user.

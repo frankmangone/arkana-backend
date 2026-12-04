@@ -5,9 +5,11 @@ import (
 	"arkana/features/posts/models"
 	"arkana/features/posts/services"
 	"arkana/shared/httputil"
+	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
+	"time"
 
 	"github.com/gorilla/mux"
 )
@@ -96,4 +98,60 @@ func (h *ReadHandler) ListRecentReads(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httputil.WriteJSON(w, http.StatusOK, items)
+}
+
+const (
+	maxImportReads     = 500
+	maxImportPathBytes = 255
+	maxImportBodyBytes = 128 << 10
+)
+
+// ImportReads handles POST /api/posts/reads/import
+// Records reads a visitor made before signing in. Idempotent: reads the
+// account already has are left alone, so a retry never double counts.
+func (h *ReadHandler) ImportReads(w http.ResponseWriter, r *http.Request) {
+	userID, ok := middlewares.GetUserIDFromContext(r.Context())
+	if !ok {
+		httputil.WriteError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, maxImportBodyBytes)
+	var req models.ImportReadsRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		httputil.WriteError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if len(req.Reads) > maxImportReads {
+		httputil.WriteError(w, http.StatusBadRequest, "too many reads")
+		return
+	}
+
+	now := time.Now()
+	reads := make([]models.ReadImport, 0, len(req.Reads))
+	for _, item := range req.Reads {
+		if item.Path == "" || len(item.Path) > maxImportPathBytes {
+			httputil.WriteError(w, http.StatusBadRequest, "invalid path")
+			return
+		}
+		readAt := now
+		if item.ReadAt != "" {
+			parsed, err := time.Parse(time.RFC3339, item.ReadAt)
+			if err != nil {
+				httputil.WriteError(w, http.StatusBadRequest, "invalid read_at")
+				return
+			}
+			readAt = parsed
+		}
+		reads = append(reads, models.ReadImport{Path: item.Path, ReadAt: readAt})
+	}
+
+	imported, err := h.postService.ImportReads(userID, reads)
+	if err != nil {
+		log.Printf("[Read] Failed to import reads for user %d: %v", userID, err)
+		httputil.WriteError(w, http.StatusInternalServerError, "failed to import reads")
+		return
+	}
+
+	httputil.WriteJSON(w, http.StatusOK, models.ImportReadsResponse{Imported: imported})
 }

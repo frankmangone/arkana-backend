@@ -14,6 +14,7 @@ import (
 	dbpkg "arkana/shared/db"
 	"database/sql"
 	"errors"
+	"time"
 )
 
 var ErrPostNotFound = errors.New("post not found")
@@ -175,6 +176,59 @@ func (s *PostService) ToggleRead(postID, userID int) (bool, error) {
 // many posts in one query.
 func (s *PostService) GetReadStatuses(paths []string, userID int) (map[string]bool, error) {
 	return s.queries.GetFlagStatuses(paths, userID, models.FlagRead)
+}
+
+// ImportReads marks the given posts as read for the user, at the times the
+// client recorded them. Reads the account already has keep their original
+// time, paths that are not posts are skipped, and a time in the future counts
+// as now. It returns how many reads were new.
+func (s *PostService) ImportReads(userID int, reads []models.ReadImport) (int, error) {
+	now := time.Now()
+
+	// One read per path, keeping the earliest time if a path repeats.
+	earliest := make(map[string]time.Time, len(reads))
+	paths := make([]string, 0, len(reads))
+	for _, read := range reads {
+		at := read.ReadAt
+		if at.After(now) {
+			at = now
+		}
+		if existing, seen := earliest[read.Path]; !seen {
+			paths = append(paths, read.Path)
+			earliest[read.Path] = at
+		} else if at.Before(existing) {
+			earliest[read.Path] = at
+		}
+	}
+
+	ids, err := s.queries.GetIDsByPaths(paths)
+	if err != nil {
+		return 0, err
+	}
+
+	imported := 0
+	err = dbpkg.Transact(s.db, func(tx *sql.Tx) error {
+		qtx := s.queries.WithTx(tx)
+		imported = 0
+		for _, path := range paths {
+			postID, ok := ids[path]
+			if !ok {
+				continue
+			}
+			added, err := qtx.InsertFlagIfAbsent(postID, userID, models.FlagRead, earliest[path])
+			if err != nil {
+				return err
+			}
+			if added {
+				imported++
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return imported, nil
 }
 
 // ListRecentReads returns every post the user has marked as read, most
