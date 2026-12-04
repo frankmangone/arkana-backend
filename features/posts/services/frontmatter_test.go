@@ -68,3 +68,24 @@ func TestParseFrontmatter(t *testing.T) {
 		}
 	})
 }
+
+func TestFrontmatterDescription(t *testing.T) {
+	t.Run("returns the description from a post's raw content", func(t *testing.T) {
+		raw := "---\ntitle: Classification\ndescription: How machines learn to tell things apart\n---\n\nBody.\n"
+		if got := FrontmatterDescription(raw); got != "How machines learn to tell things apart" {
+			t.Errorf("got %q", got)
+		}
+	})
+
+	t.Run("is empty without a description, without frontmatter, or when it is unreadable", func(t *testing.T) {
+		for name, raw := range map[string]string{
+			"no description": "---\ntitle: Classification\n---\nBody.",
+			"no frontmatter": "Just a body.",
+			"broken yaml":    "---\ntitle: [unclosed\n---\nBody.",
+		} {
+			if got := FrontmatterDescription(raw); got != "" {
+				t.Errorf("%s: got %q, want empty", name, got)
+			}
+		}
+	})
+}

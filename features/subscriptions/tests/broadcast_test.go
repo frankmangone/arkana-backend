@@ -49,6 +49,71 @@ func TestBroadcastLink(t *testing.T) {
 	})
 }
 
+func TestBroadcastEmailContent(t *testing.T) {
+	ctx := context.Background()
+	const raw = "---\ntitle: Classification\ndescription: How machines learn to tell things apart\n---\n\nBody."
+
+	t.Run("the subject is the post title alone", func(t *testing.T) {
+		db := setupTestDB(t)
+		sender := newFakeSender()
+		svc := setupService(t, db, sender)
+		postID := insertTestPost(t, db, "understanding-ai/classification", "Understanding AI: Classification", raw)
+		confirmedSubscriber(t, db, svc, "reader@example.com")
+
+		if _, err := svc.Broadcast(ctx, postID); err != nil {
+			t.Fatal(err)
+		}
+		if got := lastMessage(t, sender).Subject; got != "Understanding AI: Classification" {
+			t.Errorf("subject = %q, want the title alone", got)
+		}
+	})
+
+	t.Run("the body shows the post's description from its frontmatter", func(t *testing.T) {
+		db := setupTestDB(t)
+		sender := newFakeSender()
+		svc := setupService(t, db, sender)
+		postID := insertTestPost(t, db, "understanding-ai/classification", "Classification", raw)
+		confirmedSubscriber(t, db, svc, "reader@example.com")
+
+		if _, err := svc.Broadcast(ctx, postID); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(lastMessage(t, sender).HTMLBody, "How machines learn to tell things apart") {
+			t.Error("the description is missing from the email")
+		}
+	})
+
+	t.Run("a post without a description still goes out", func(t *testing.T) {
+		db := setupTestDB(t)
+		sender := newFakeSender()
+		svc := setupService(t, db, sender)
+		postID := insertTestPost(t, db, "understanding-ai/classification", "Classification", "Just a body.")
+		confirmedSubscriber(t, db, svc, "reader@example.com")
+
+		result, err := svc.Broadcast(ctx, postID)
+		if err != nil || result.Sent != 1 {
+			t.Fatalf("result = %+v, err = %v; want 1 sent", result, err)
+		}
+	})
+
+	t.Run("the logo is loaded from the site in every kind of email", func(t *testing.T) {
+		db := setupTestDB(t)
+		sender := newFakeSender()
+		svc := setupService(t, db, sender)
+		postID := insertTestPost(t, db, "understanding-ai/classification", "Classification", raw)
+		confirmedSubscriber(t, db, svc, "reader@example.com") // sends a confirmation
+		if _, err := svc.Broadcast(ctx, postID); err != nil {
+			t.Fatal(err)
+		}
+
+		for _, msg := range sender.messages() {
+			if !strings.Contains(msg.HTMLBody, `src="`+testFrontendURL+`/logo.png"`) {
+				t.Errorf("%q: logo is not loaded from the site", msg.Subject)
+			}
+		}
+	})
+}
+
 func TestBroadcastDeliveryLog(t *testing.T) {
 	ctx := context.Background()
 
@@ -174,8 +239,8 @@ func TestSendTestBroadcast(t *testing.T) {
 		if len(msgs) != 1 || msgs[0].To != "me@example.com" {
 			t.Fatalf("messages = %+v, want one to me@example.com", msgs)
 		}
-		if !strings.HasPrefix(msgs[0].Subject, "[Test] ") {
-			t.Errorf("subject = %q, want a [Test] prefix", msgs[0].Subject)
+		if msgs[0].Subject != "[Test] Hashing" {
+			t.Errorf("subject = %q, want %q", msgs[0].Subject, "[Test] Hashing")
 		}
 		if !strings.Contains(msgs[0].HTMLBody, testFrontendURL+"/en/blog/cryptography-101/hashing/") {
 			t.Error("test email does not carry the real link")

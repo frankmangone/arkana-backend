@@ -19,6 +19,8 @@ type BroadcastPost struct {
 	Path  string
 	Lang  string
 	Title sql.NullString
+	// Content is the post as stored, frontmatter included.
+	Content string
 }
 
 type SubscriptionQueries interface {
@@ -157,19 +159,19 @@ func (q *SQLSubscriptionQueries) IsConfirmedSubscriber(userID int) (bool, error)
 	return true, nil
 }
 
-// GetVisiblePostForBroadcast returns a post's path and the language and title
-// of its content, for the broadcast email. Returns sql.ErrNoRows (unmodified)
+// GetVisiblePostForBroadcast returns a post's path and the language, title and
+// text of its content, for the broadcast email. Returns sql.ErrNoRows (unmodified)
 // if no visible content row exists for it.
 func (q *SQLSubscriptionQueries) GetVisiblePostForBroadcast(postID int) (BroadcastPost, error) {
 	var post BroadcastPost
 	err := q.db.QueryRow(
-		`SELECT p.path_identifier, pc.lang, pc.title
+		`SELECT p.path_identifier, pc.lang, pc.title, pc.content
 		 FROM posts p
 		 JOIN post_contents pc ON pc.post_id = p.id
 		 WHERE p.id = ? AND pc.visible = 1
 		 ORDER BY pc.id ASC LIMIT 1`,
 		postID,
-	).Scan(&post.Path, &post.Lang, &post.Title)
+	).Scan(&post.Path, &post.Lang, &post.Title, &post.Content)
 	return post, err
 }
 

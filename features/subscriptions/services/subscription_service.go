@@ -9,6 +9,7 @@
 package services
 
 import (
+	postservices "arkana/features/posts/services"
 	"arkana/features/subscriptions/models"
 	"arkana/features/subscriptions/queries"
 	"arkana/shared/email"
@@ -173,6 +174,8 @@ func (s *SubscriptionService) broadcastEmail(post queries.BroadcastPost, subscri
 	unsubToken := GenerateSubscriptionToken(s.tokenSecret, subscriberID, PurposeUnsubscribe)
 	body, err := RenderBroadcast(BroadcastEmailData{
 		PostTitle:       postTitle,
+		Description:     postservices.FrontmatterDescription(post.Content),
+		SiteURL:         s.frontendURL,
 		PostURL:         fmt.Sprintf("%s/%s/blog/%s/", s.frontendURL, post.Lang, post.Path),
 		UnsubscribeLink: fmt.Sprintf("%s/unsubscribe?sid=%d&token=%s", s.frontendURL, subscriberID, unsubToken),
 	})
@@ -181,7 +184,7 @@ func (s *SubscriptionService) broadcastEmail(post queries.BroadcastPost, subscri
 	}
 	return email.Message{
 		To:       to,
-		Subject:  fmt.Sprintf("%sNew post: %s", subjectPrefix, postTitle),
+		Subject:  subjectPrefix + postTitle,
 		HTMLBody: body,
 	}, nil
 }
@@ -262,7 +265,7 @@ func (s *SubscriptionService) SendTestBroadcast(ctx context.Context, postID int,
 func (s *SubscriptionService) sendConfirmEmail(ctx context.Context, subscriberID int, to string) error {
 	token := GenerateSubscriptionToken(s.tokenSecret, subscriberID, PurposeConfirm)
 	link := fmt.Sprintf("%s/subscribe/confirm?sid=%d&token=%s", s.frontendURL, subscriberID, token)
-	body, err := RenderConfirm(ConfirmEmailData{Link: link})
+	body, err := RenderConfirm(ConfirmEmailData{Link: link, SiteURL: s.frontendURL})
 	if err != nil {
 		return err
 	}
