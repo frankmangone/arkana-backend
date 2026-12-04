@@ -83,6 +83,38 @@ func TestBroadcastEmailContent(t *testing.T) {
 		}
 	})
 
+	t.Run("the body credits the post's writer", func(t *testing.T) {
+		db := setupTestDB(t)
+		sender := newFakeSender()
+		svc := setupService(t, db, sender)
+		postID := insertTestPost(t, db, "understanding-ai/regression", "Regression", raw)
+		setPostWriter(t, db, postID, "Frank Mangone")
+		confirmedSubscriber(t, db, svc, "reader@example.com")
+
+		if _, err := svc.Broadcast(ctx, postID); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(lastMessage(t, sender).HTMLBody, "by Frank Mangone") {
+			t.Error("the writer's name is missing from the email")
+		}
+	})
+
+	t.Run("a post with no writer still goes out, without a byline", func(t *testing.T) {
+		db := setupTestDB(t)
+		sender := newFakeSender()
+		svc := setupService(t, db, sender)
+		postID := insertTestPost(t, db, "understanding-ai/regression", "Regression", raw)
+		confirmedSubscriber(t, db, svc, "reader@example.com")
+
+		result, err := svc.Broadcast(ctx, postID)
+		if err != nil || result.Sent != 1 {
+			t.Fatalf("result = %+v, err = %v; want 1 sent", result, err)
+		}
+		if strings.Contains(lastMessage(t, sender).HTMLBody, ">by ") {
+			t.Error("a byline was shown without a writer")
+		}
+	})
+
 	t.Run("a post without a description still goes out", func(t *testing.T) {
 		db := setupTestDB(t)
 		sender := newFakeSender()

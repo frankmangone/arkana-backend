@@ -31,6 +31,7 @@ func TestRenderConfirm(t *testing.T) {
 func broadcastData() BroadcastEmailData {
 	return BroadcastEmailData{
 		PostTitle:       "Hashing 101",
+		Author:          "Frank Mangone",
 		Description:     "How a function can fingerprint anything",
 		PostURL:         "https://arkana.test/en/blog/cryptography-101/hashing/",
 		UnsubscribeLink: "https://arkana.test/unsubscribe?sid=1&token=xyz",
@@ -79,10 +80,19 @@ func TestRenderBroadcastLayout(t *testing.T) {
 		}
 		label := strings.Index(html, "New post available")
 		title := strings.Index(html, "Hashing 101")
+		author := strings.Index(html, "by Frank Mangone")
 		description := strings.LastIndex(html, "How a function can fingerprint anything") // the visible one, after the hidden preview
 		button := strings.Index(html, "Read it")
-		if !(label < title && title < description && description < button) {
-			t.Errorf("want label, title, description, button in that order; got %d %d %d %d", label, title, description, button)
+		if !(label < title && title < author && author < description && description < button) {
+			t.Errorf("want label, title, byline, description, button in that order; got %d %d %d %d %d", label, title, author, description, button)
+		}
+	})
+
+	t.Run("sets the description smaller than body text", func(t *testing.T) {
+		description := strings.LastIndex(html, "How a function can fingerprint anything")
+		paragraph := html[strings.LastIndex(html[:description], "<p"):description]
+		if !strings.Contains(paragraph, "font-size:14px") {
+			t.Errorf("description paragraph is not 14px: %s", paragraph)
 		}
 	})
 
@@ -105,6 +115,18 @@ func TestRenderBroadcastLayout(t *testing.T) {
 	})
 }
 
+func TestRenderBroadcastWithoutAuthor(t *testing.T) {
+	data := broadcastData()
+	data.Author = ""
+	html, err := RenderBroadcast(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(html, "by ") {
+		t.Error("expected no byline without an author")
+	}
+}
+
 func TestRenderBroadcastWithoutDescription(t *testing.T) {
 	data := broadcastData()
 	data.Description = ""
@@ -124,12 +146,13 @@ func TestRenderBroadcastWithoutDescription(t *testing.T) {
 func TestRenderBroadcastEscapesPostText(t *testing.T) {
 	data := broadcastData()
 	data.PostTitle = "<script>alert(1)</script>"
+	data.Author = "<b onmouseover=alert(1)>x</b>"
 	data.Description = `"><img src=x onerror=alert(1)>`
 	html, err := RenderBroadcast(data)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(html, "<script>") || strings.Contains(html, "<img src=x") {
+	if strings.Contains(html, "<script>") || strings.Contains(html, "<img src=x") || strings.Contains(html, "<b onmouseover") {
 		t.Error("post text must not be able to inject markup")
 	}
 }

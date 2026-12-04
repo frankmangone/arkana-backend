@@ -51,9 +51,14 @@ func setupTestDB(t *testing.T) *sql.DB {
 			confirmed_at    TIMESTAMP,
 			unsubscribed_at TIMESTAMP
 		);
+		CREATE TABLE writers (
+			id   INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL
+		);
 		CREATE TABLE posts (
 			id              INTEGER PRIMARY KEY AUTOINCREMENT,
-			path_identifier TEXT UNIQUE NOT NULL
+			path_identifier TEXT UNIQUE NOT NULL,
+			writer_id       INTEGER REFERENCES writers(id)
 		);
 		CREATE TABLE post_contents (
 			id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -129,6 +134,19 @@ func insertTestPostInLang(t *testing.T, db *sql.DB, path, title, lang string) in
 		t.Fatal(err)
 	}
 	return postID
+}
+
+// setPostWriter makes name the writer of the post.
+func setPostWriter(t *testing.T, db *sql.DB, postID int, name string) {
+	t.Helper()
+	result, err := db.Exec("INSERT INTO writers (name) VALUES (?)", name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writerID, _ := result.LastInsertId()
+	if _, err := db.Exec("UPDATE posts SET writer_id = ? WHERE id = ?", writerID, postID); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // confirmedSubscriber signs email up and confirms it, returning its id.
