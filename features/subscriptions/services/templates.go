@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"embed"
 	"html/template"
+	"strings"
 )
 
 //go:embed templates/*.html
@@ -61,4 +62,26 @@ func RenderConfirm(data ConfirmEmailData) (string, error) {
 // RenderBroadcast renders the new-post broadcast email body.
 func RenderBroadcast(data BroadcastEmailData) (string, error) {
 	return render(broadcastTmpl, data)
+}
+
+// RenderBroadcastText renders the plain-text alternative of the new-post email.
+func RenderBroadcastText(data BroadcastEmailData) string {
+	var b strings.Builder
+	b.WriteString(data.PostTitle + "\n")
+	if data.Author != "" {
+		b.WriteString("by " + data.Author + "\n")
+	}
+	b.WriteString("\n")
+	if data.Description != "" {
+		b.WriteString(data.Description + "\n\n")
+	}
+	b.WriteString("Read it here: " + data.PostURL + "\n\n")
+	b.WriteString("--\nUnsubscribe: " + data.UnsubscribeLink + "\n")
+	return b.String()
+}
+
+// RenderConfirmText renders the plain-text alternative of the confirmation email.
+func RenderConfirmText(data ConfirmEmailData) string {
+	return "Confirm your subscription to Arkana by opening this link:\n\n" + data.Link +
+		"\n\nIf you did not ask for this, you can ignore this email.\n"
 }

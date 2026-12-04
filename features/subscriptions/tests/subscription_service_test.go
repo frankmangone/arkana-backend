@@ -540,6 +540,9 @@ func TestSubscriptionServiceEmailBodiesUseTemplates(t *testing.T) {
 		if !strings.Contains(body, testFrontendURL+"/subscribe/confirm?sid=") {
 			t.Error("expected confirm email body to include the confirm link")
 		}
+		if !strings.Contains(msgs[0].TextBody, testFrontendURL+"/subscribe/confirm?sid=") {
+			t.Error("expected confirm email to have a plain-text version with the confirm link")
+		}
 	})
 
 	t.Run("broadcast email body includes the post title, link, and unsubscribe link", func(t *testing.T) {

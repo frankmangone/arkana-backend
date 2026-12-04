@@ -172,14 +172,15 @@ func (s *SubscriptionService) broadcastEmail(post queries.BroadcastPost, subscri
 	}
 
 	unsubToken := GenerateSubscriptionToken(s.tokenSecret, subscriberID, PurposeUnsubscribe)
-	body, err := RenderBroadcast(BroadcastEmailData{
+	data := BroadcastEmailData{
 		PostTitle:       postTitle,
 		Author:          post.Author,
 		Description:     postservices.FrontmatterDescription(post.Content),
 		SiteURL:         s.frontendURL,
 		PostURL:         fmt.Sprintf("%s/%s/blog/%s/", s.frontendURL, post.Lang, post.Path),
 		UnsubscribeLink: fmt.Sprintf("%s/unsubscribe?sid=%d&token=%s", s.frontendURL, subscriberID, unsubToken),
-	})
+	}
+	body, err := RenderBroadcast(data)
 	if err != nil {
 		return email.Message{}, err
 	}
@@ -187,6 +188,9 @@ func (s *SubscriptionService) broadcastEmail(post queries.BroadcastPost, subscri
 		To:       to,
 		Subject:  subjectPrefix + postTitle,
 		HTMLBody: body,
+		TextBody: RenderBroadcastText(data),
+		// Mail clients show their own "Unsubscribe" button from this header.
+		Headers: map[string]string{"List-Unsubscribe": "<" + data.UnsubscribeLink + ">"},
 	}, nil
 }
 
@@ -266,7 +270,8 @@ func (s *SubscriptionService) SendTestBroadcast(ctx context.Context, postID int,
 func (s *SubscriptionService) sendConfirmEmail(ctx context.Context, subscriberID int, to string) error {
 	token := GenerateSubscriptionToken(s.tokenSecret, subscriberID, PurposeConfirm)
 	link := fmt.Sprintf("%s/subscribe/confirm?sid=%d&token=%s", s.frontendURL, subscriberID, token)
-	body, err := RenderConfirm(ConfirmEmailData{Link: link, SiteURL: s.frontendURL})
+	data := ConfirmEmailData{Link: link, SiteURL: s.frontendURL}
+	body, err := RenderConfirm(data)
 	if err != nil {
 		return err
 	}
@@ -274,5 +279,6 @@ func (s *SubscriptionService) sendConfirmEmail(ctx context.Context, subscriberID
 		To:       to,
 		Subject:  "Confirm your subscription",
 		HTMLBody: body,
+		TextBody: RenderConfirmText(data),
 	})
 }

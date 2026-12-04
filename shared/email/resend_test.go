@@ -53,6 +53,36 @@ func TestResendSenderSend(t *testing.T) {
 		}
 	})
 
+	t.Run("sends the plain-text part and extra headers when the message has them", func(t *testing.T) {
+		var got struct {
+			Text    string            `json:"text"`
+			Headers map[string]string `json:"headers"`
+		}
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			json.NewDecoder(r.Body).Decode(&got)
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer server.Close()
+
+		sender := &ResendSender{apiKey: "test-key", from: "noreply@arkana.dev", baseURL: server.URL, httpClient: server.Client()}
+		err := sender.Send(context.Background(), Message{
+			To:       "user@example.com",
+			Subject:  "Hello",
+			HTMLBody: "<p>hi</p>",
+			TextBody: "hi",
+			Headers:  map[string]string{"List-Unsubscribe": "<https://arkana.dev/unsubscribe>"},
+		})
+		if err != nil {
+			t.Fatalf("Send returned error: %v", err)
+		}
+		if got.Text != "hi" {
+			t.Errorf("text = %q, want %q", got.Text, "hi")
+		}
+		if got.Headers["List-Unsubscribe"] != "<https://arkana.dev/unsubscribe>" {
+			t.Errorf("headers = %v, want List-Unsubscribe set", got.Headers)
+		}
+	})
+
 	t.Run("returns an error on a non-2xx response", func(t *testing.T) {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusBadRequest)
