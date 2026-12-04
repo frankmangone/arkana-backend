@@ -33,6 +33,8 @@ type ConfirmEmailData struct {
 // email.
 type BroadcastEmailData struct {
 	PostTitle string
+	// Author is the writer's name; empty when the post has none.
+	Author string
 	// Description is the post's own summary; empty when it has none.
 	Description     string
 	PostURL         string

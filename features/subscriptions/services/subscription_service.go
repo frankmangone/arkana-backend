@@ -174,6 +174,7 @@ func (s *SubscriptionService) broadcastEmail(post queries.BroadcastPost, subscri
 	unsubToken := GenerateSubscriptionToken(s.tokenSecret, subscriberID, PurposeUnsubscribe)
 	body, err := RenderBroadcast(BroadcastEmailData{
 		PostTitle:       postTitle,
+		Author:          post.Author,
 		Description:     postservices.FrontmatterDescription(post.Content),
 		SiteURL:         s.frontendURL,
 		PostURL:         fmt.Sprintf("%s/%s/blog/%s/", s.frontendURL, post.Lang, post.Path),
