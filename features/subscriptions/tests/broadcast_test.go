@@ -83,6 +83,38 @@ func TestBroadcastEmailContent(t *testing.T) {
 		}
 	})
 
+	t.Run("carries a plain-text version and an unsubscribe header", func(t *testing.T) {
+		db := setupTestDB(t)
+		sender := newFakeSender()
+		svc := setupService(t, db, sender)
+		postID := insertTestPost(t, db, "understanding-ai/regression", "Regression", raw)
+		setPostWriter(t, db, postID, "Frank Mangone")
+		confirmedSubscriber(t, db, svc, "reader@example.com")
+
+		if _, err := svc.Broadcast(ctx, postID); err != nil {
+			t.Fatal(err)
+		}
+		msg := lastMessage(t, sender)
+		for _, want := range []string{
+			"Regression",
+			"by Frank Mangone",
+			"How machines learn to tell things apart",
+			testFrontendURL + "/en/blog/understanding-ai/regression/",
+			testFrontendURL + "/unsubscribe?sid=",
+		} {
+			if !strings.Contains(msg.TextBody, want) {
+				t.Errorf("plain-text body is missing %q:\n%s", want, msg.TextBody)
+			}
+		}
+		header := msg.Headers["List-Unsubscribe"]
+		if !strings.HasPrefix(header, "<"+testFrontendURL+"/unsubscribe?sid=") || !strings.HasSuffix(header, ">") {
+			t.Errorf("List-Unsubscribe = %q, want the unsubscribe link in angle brackets", header)
+		}
+		if strings.Contains(msg.TextBody, "<") {
+			t.Error("the plain-text body contains markup")
+		}
+	})
+
 	t.Run("the body credits the post's writer", func(t *testing.T) {
 		db := setupTestDB(t)
 		sender := newFakeSender()

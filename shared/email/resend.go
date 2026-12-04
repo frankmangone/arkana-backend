@@ -50,12 +50,19 @@ func NewResendSender(apiKey, from string) *ResendSender {
 }
 
 func (s *ResendSender) Send(ctx context.Context, msg Message) error {
-	payload, err := json.Marshal(map[string]string{
+	fields := map[string]any{
 		"from":    s.from,
 		"to":      msg.To,
 		"subject": msg.Subject,
 		"html":    msg.HTMLBody,
-	})
+	}
+	if msg.TextBody != "" {
+		fields["text"] = msg.TextBody
+	}
+	if len(msg.Headers) > 0 {
+		fields["headers"] = msg.Headers
+	}
+	payload, err := json.Marshal(fields)
 	if err != nil {
 		return fmt.Errorf("failed to encode email payload: %w", err)
 	}

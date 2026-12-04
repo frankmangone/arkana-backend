@@ -14,6 +14,11 @@ type Message struct {
 	To       string
 	Subject  string
 	HTMLBody string
+	// TextBody is the plain-text alternative, for mail clients that do not
+	// show HTML and as a signal of legitimate mail to spam filters.
+	TextBody string
+	// Headers are extra email headers, such as List-Unsubscribe.
+	Headers map[string]string
 }
 
 // Sender sends a single email. Implementations wrap a specific provider
