@@ -86,8 +86,25 @@ func TestNewResendSender(t *testing.T) {
 	if sender.apiKey != "key" {
 		t.Errorf("apiKey = %q, want %q", sender.apiKey, "key")
 	}
-	if sender.from != "noreply@arkana.dev" {
-		t.Errorf("from = %q, want %q", sender.from, "noreply@arkana.dev")
+}
+
+func TestNewResendSenderShowsAName(t *testing.T) {
+	tests := map[string]string{
+		"a bare address gets the site's name":       "noreply@arkana.dev",
+		"an address with a name keeps that name":    "Arkana Team <noreply@arkana.dev>",
+		"something that is not an address is as is": "not an address",
+	}
+	want := map[string]string{
+		"a bare address gets the site's name":       "\"Arkana\" <noreply@arkana.dev>",
+		"an address with a name keeps that name":    "\"Arkana Team\" <noreply@arkana.dev>",
+		"something that is not an address is as is": "not an address",
+	}
+	for name, from := range tests {
+		t.Run(name, func(t *testing.T) {
+			if got := NewResendSender("key", from).from; got != want[name] {
+				t.Errorf("from = %q, want %q", got, want[name])
+			}
+		})
 	}
 }
 

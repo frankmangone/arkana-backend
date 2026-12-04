@@ -534,8 +534,8 @@ func TestSubscriptionServiceEmailBodiesUseTemplates(t *testing.T) {
 			t.Fatalf("len(sent) = %d, want 1", len(msgs))
 		}
 		body := msgs[0].HTMLBody
-		if !strings.Contains(body, `src="data:image/png;base64,`) {
-			t.Error("expected confirm email body to include the base64-embedded header logo image")
+		if !strings.Contains(body, `src="`+testFrontendURL+`/logo.png"`) {
+			t.Error("expected confirm email body to load the header logo from the site")
 		}
 		if !strings.Contains(body, testFrontendURL+"/subscribe/confirm?sid=") {
 			t.Error("expected confirm email body to include the confirm link")
@@ -575,8 +575,8 @@ func TestSubscriptionServiceEmailBodiesUseTemplates(t *testing.T) {
 		if !strings.Contains(body, testFrontendURL+"/unsubscribe?sid=") {
 			t.Error("expected broadcast email body to include the unsubscribe link")
 		}
-		if !strings.Contains(body, `src="data:image/png;base64,`) {
-			t.Error("expected broadcast email body to include the base64-embedded header logo image")
+		if !strings.Contains(body, `src="`+testFrontendURL+`/logo.png"`) {
+			t.Error("expected broadcast email body to load the header logo from the site")
 		}
 	})
 }

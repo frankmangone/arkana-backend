@@ -1,7 +1,10 @@
+{{define "preheader"}}
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">{{if .Description}}{{.Description}}{{else}}{{.PostTitle}}{{end}}&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
+{{end}}
 {{define "content"}}
-<p style="margin:0 0 24px;font-size:16px;line-height:1.5;color:#e1dfe4;text-align:center;">
-  New post available: <strong style="color:#f8f5ff;">{{.PostTitle}}</strong>
-</p>
+<p style="margin:0 0 8px;font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:#aca6bd;text-align:center;">New post available</p>
+<h1 style="margin:0 0 16px;font-size:26px;line-height:1.25;font-weight:700;color:#f8f5ff;text-align:center;">{{.PostTitle}}</h1>
+{{if .Description}}<p style="margin:0 0 28px;font-size:16px;line-height:1.6;color:#cfc9da;text-align:center;">{{.Description}}</p>{{else}}<div style="height:12px;line-height:12px;">&nbsp;</div>{{end}}
 <p style="text-align:center;margin:0 0 24px;">
   <a href="{{.PostURL}}" style="display:inline-block;padding:12px 24px;background-color:#6423e7;color:#f8f5ff;text-decoration:none;border-radius:6px;font-size:16px;">Read it</a>
 </p>

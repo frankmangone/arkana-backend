@@ -72,3 +72,14 @@ func frontmatterStringSlice(fm map[string]any, key string) []string {
 	}
 	return out
 }
+
+// FrontmatterDescription returns the description in a post's raw content (as
+// stored, frontmatter included), or "" when there is none or the frontmatter
+// cannot be read.
+func FrontmatterDescription(raw string) string {
+	fm, _, err := parseFrontmatter(raw)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(frontmatterString(fm, "description"))
+}

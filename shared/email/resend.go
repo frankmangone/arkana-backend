@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/mail"
 	"time"
 )
 
@@ -20,11 +21,29 @@ type ResendSender struct {
 	httpClient *http.Client
 }
 
-// NewResendSender creates a Sender backed by Resend.
+// senderName is shown as the sender when the configured address has no name of
+// its own, so mail arrives from "Arkana" rather than from "noreply".
+const senderName = "Arkana"
+
+// displayFrom gives a bare address the sender's name. An address that already
+// has one, or that is not an address at all, is left as configured.
+func displayFrom(from string) string {
+	addr, err := mail.ParseAddress(from)
+	if err != nil {
+		return from
+	}
+	if addr.Name == "" {
+		addr.Name = senderName
+	}
+	return addr.String()
+}
+
+// NewResendSender creates a Sender backed by Resend. from is the sending
+// address, optionally with a display name ("Arkana <noreply@arkana.blog>").
 func NewResendSender(apiKey, from string) *ResendSender {
 	return &ResendSender{
 		apiKey:     apiKey,
-		from:       from,
+		from:       displayFrom(from),
 		baseURL:    resendBaseURL,
 		httpClient: &http.Client{Timeout: 10 * time.Second},
 	}
