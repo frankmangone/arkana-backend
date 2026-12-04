@@ -3,6 +3,7 @@ package email
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -87,5 +88,12 @@ func TestNewResendSender(t *testing.T) {
 	}
 	if sender.from != "noreply@arkana.dev" {
 		t.Errorf("from = %q, want %q", sender.from, "noreply@arkana.dev")
+	}
+}
+
+func TestUnconfiguredSender(t *testing.T) {
+	err := UnconfiguredSender{}.Send(context.Background(), Message{To: "user@example.com", Subject: "Hello", HTMLBody: "<p>hi</p>"})
+	if !errors.Is(err, ErrNotConfigured) {
+		t.Errorf("err = %v, want ErrNotConfigured", err)
 	}
 }

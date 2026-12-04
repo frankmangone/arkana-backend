@@ -6,9 +6,19 @@ import (
 	"database/sql"
 )
 
-type SubscriberRecipient struct {
-	ID    int
-	Email string
+// BroadcastRecipient is a confirmed subscriber, and whether a post's broadcast
+// already reached them.
+type BroadcastRecipient struct {
+	ID        int
+	Email     string
+	Delivered bool
+}
+
+// BroadcastPost is what a broadcast email says about a post.
+type BroadcastPost struct {
+	Path  string
+	Lang  string
+	Title sql.NullString
 }
 
 type SubscriptionQueries interface {
@@ -23,8 +33,10 @@ type SubscriptionQueries interface {
 	UnsubscribeByUserID(userID int) error
 	UnsubscribeByID(id int) error
 	IsConfirmedSubscriber(userID int) (bool, error)
-	GetVisiblePostForBroadcast(postID int) (path string, title sql.NullString, err error)
-	ListConfirmedSubscribers() ([]SubscriberRecipient, error)
+	GetVisiblePostForBroadcast(postID int) (BroadcastPost, error)
+	GetPostIDByPath(path string) (int, error)
+	ListBroadcastRecipients(postID int) ([]BroadcastRecipient, error)
+	RecordDelivery(postID, subscriberID int) error
 }
 
 type SQLSubscriptionQueries struct {
@@ -145,36 +157,63 @@ func (q *SQLSubscriptionQueries) IsConfirmedSubscriber(userID int) (bool, error)
 	return true, nil
 }
 
-// GetVisiblePostForBroadcast returns a post's path and title, for the
-// broadcast email. Returns sql.ErrNoRows (unmodified) if no visible
-// content row exists for it.
-func (q *SQLSubscriptionQueries) GetVisiblePostForBroadcast(postID int) (path string, title sql.NullString, err error) {
-	err = q.db.QueryRow(
-		`SELECT p.path_identifier, pc.title
+// GetVisiblePostForBroadcast returns a post's path and the language and title
+// of its content, for the broadcast email. Returns sql.ErrNoRows (unmodified)
+// if no visible content row exists for it.
+func (q *SQLSubscriptionQueries) GetVisiblePostForBroadcast(postID int) (BroadcastPost, error) {
+	var post BroadcastPost
+	err := q.db.QueryRow(
+		`SELECT p.path_identifier, pc.lang, pc.title
 		 FROM posts p
 		 JOIN post_contents pc ON pc.post_id = p.id
 		 WHERE p.id = ? AND pc.visible = 1
 		 ORDER BY pc.id ASC LIMIT 1`,
 		postID,
-	).Scan(&path, &title)
-	return
+	).Scan(&post.Path, &post.Lang, &post.Title)
+	return post, err
 }
 
-// ListConfirmedSubscribers returns every confirmed subscriber's id and email.
-func (q *SQLSubscriptionQueries) ListConfirmedSubscribers() ([]SubscriberRecipient, error) {
-	rows, err := q.db.Query("SELECT id, email FROM subscribers WHERE status = ?", models.StatusConfirmed)
+// GetPostIDByPath returns the id of the post with this path_identifier.
+// Returns sql.ErrNoRows (unmodified) if there is none.
+func (q *SQLSubscriptionQueries) GetPostIDByPath(path string) (int, error) {
+	var id int
+	err := q.db.QueryRow("SELECT id FROM posts WHERE path_identifier = ?", path).Scan(&id)
+	return id, err
+}
+
+// ListBroadcastRecipients returns every confirmed subscriber, flagged when the
+// post's broadcast already reached them.
+func (q *SQLSubscriptionQueries) ListBroadcastRecipients(postID int) ([]BroadcastRecipient, error) {
+	rows, err := q.db.Query(
+		`SELECT s.id, s.email,
+		        EXISTS (SELECT 1 FROM broadcast_deliveries d WHERE d.post_id = ? AND d.subscriber_id = s.id)
+		 FROM subscribers s
+		 WHERE s.status = ?
+		 ORDER BY s.id`,
+		postID, models.StatusConfirmed,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	var recipients []SubscriberRecipient
+	var recipients []BroadcastRecipient
 	for rows.Next() {
-		var r SubscriberRecipient
-		if err := rows.Scan(&r.ID, &r.Email); err != nil {
+		var r BroadcastRecipient
+		if err := rows.Scan(&r.ID, &r.Email, &r.Delivered); err != nil {
 			return nil, err
 		}
 		recipients = append(recipients, r)
 	}
 	return recipients, rows.Err()
+}
+
+// RecordDelivery notes that the post's broadcast reached the subscriber. It is
+// idempotent.
+func (q *SQLSubscriptionQueries) RecordDelivery(postID, subscriberID int) error {
+	_, err := q.db.Exec(
+		"INSERT OR IGNORE INTO broadcast_deliveries (post_id, subscriber_id) VALUES (?, ?)",
+		postID, subscriberID,
+	)
+	return err
 }

@@ -24,6 +24,15 @@ var (
 	ErrPostNotFound = errors.New("post not found")
 )
 
+// BroadcastResult counts what a broadcast did: emails sent, ones that failed
+// (a rerun retries them), and subscribers skipped because an earlier run
+// already reached them.
+type BroadcastResult struct {
+	Sent    int
+	Failed  int
+	Skipped int
+}
+
 type SubscriptionService struct {
 	db          *sql.DB
 	queries     queries.SubscriptionQueries
@@ -52,6 +61,9 @@ func NewSubscriptionService(db *sql.DB, sender email.Sender, tokenSecret, fronte
 // created, no email sent) so the response never discloses whether an
 // email is registered.
 func (s *SubscriptionService) Subscribe(ctx context.Context, emailAddr string) error {
+	if err := s.ensureConfigured(); err != nil {
+		return err
+	}
 	exists, err := s.queries.UserEmailExists(emailAddr)
 	if err != nil {
 		return err
@@ -85,6 +97,9 @@ func (s *SubscriptionService) Subscribe(ctx context.Context, emailAddr string) e
 
 // ConfirmSubscription confirms a pending subscriber. It's idempotent.
 func (s *SubscriptionService) ConfirmSubscription(ctx context.Context, subscriberID int, token string) error {
+	if err := s.ensureConfigured(); err != nil {
+		return err
+	}
 	if !VerifySubscriptionToken(s.tokenSecret, subscriberID, PurposeConfirm, token) {
 		return ErrInvalidToken
 	}
@@ -114,6 +129,9 @@ func (s *SubscriptionService) AuthenticatedUnsubscribe(ctx context.Context, user
 
 // UnsubscribeByToken is the public, no-login one-click unsubscribe path.
 func (s *SubscriptionService) UnsubscribeByToken(ctx context.Context, subscriberID int, token string) error {
+	if err := s.ensureConfigured(); err != nil {
+		return err
+	}
 	if !VerifySubscriptionToken(s.tokenSecret, subscriberID, PurposeUnsubscribe, token) {
 		return ErrInvalidToken
 	}
@@ -125,51 +143,118 @@ func (s *SubscriptionService) GetStatus(ctx context.Context, userID int) (bool, 
 	return s.queries.IsConfirmedSubscriber(userID)
 }
 
-// Broadcast sends a new-post notification to every confirmed subscriber.
-// A failure sending to one recipient is logged and does not abort the
-// batch; the returned counts reflect the real outcome.
-func (s *SubscriptionService) Broadcast(ctx context.Context, postID int) (sent, failed int, err error) {
-	path, title, err := s.queries.GetVisiblePostForBroadcast(postID)
+// ensureConfigured refuses to go on without the secret that signs the links in
+// emails and the address they point at. An empty secret would still sign, but
+// anyone could forge the result.
+func (s *SubscriptionService) ensureConfigured() error {
+	if s.tokenSecret == "" || s.frontendURL == "" {
+		return email.ErrNotConfigured
+	}
+	return nil
+}
+
+// PostIDByPath resolves a post's path_identifier to its id.
+func (s *SubscriptionService) PostIDByPath(path string) (int, error) {
+	id, err := s.queries.GetPostIDByPath(path)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, 0, ErrPostNotFound
+		return 0, ErrPostNotFound
 	}
-	if err != nil {
-		return 0, 0, err
-	}
+	return id, err
+}
 
-	postTitle := title.String
+// broadcastEmail builds the new-post email for one recipient. Its link points
+// at the post's page in the language of the content the title comes from.
+func (s *SubscriptionService) broadcastEmail(post queries.BroadcastPost, subscriberID int, to, subjectPrefix string) (email.Message, error) {
+	postTitle := post.Title.String
 	if postTitle == "" {
-		postTitle = path
+		postTitle = post.Path
 	}
 
-	recipients, err := s.queries.ListConfirmedSubscribers()
+	unsubToken := GenerateSubscriptionToken(s.tokenSecret, subscriberID, PurposeUnsubscribe)
+	body, err := RenderBroadcast(BroadcastEmailData{
+		PostTitle:       postTitle,
+		PostURL:         fmt.Sprintf("%s/%s/blog/%s/", s.frontendURL, post.Lang, post.Path),
+		UnsubscribeLink: fmt.Sprintf("%s/unsubscribe?sid=%d&token=%s", s.frontendURL, subscriberID, unsubToken),
+	})
 	if err != nil {
-		return 0, 0, err
+		return email.Message{}, err
 	}
+	return email.Message{
+		To:       to,
+		Subject:  fmt.Sprintf("%sNew post: %s", subjectPrefix, postTitle),
+		HTMLBody: body,
+	}, nil
+}
 
-	postURL := fmt.Sprintf("%s/%s", s.frontendURL, path)
-	subject := fmt.Sprintf("New post: %s", postTitle)
+func (s *SubscriptionService) postForBroadcast(postID int) (queries.BroadcastPost, error) {
+	post, err := s.queries.GetVisiblePostForBroadcast(postID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return post, ErrPostNotFound
+	}
+	return post, err
+}
+
+// Broadcast sends a new-post notification to every confirmed subscriber the
+// post's earlier broadcasts have not reached, and records each one it reaches.
+// Running it again therefore never emails anyone twice, and finishes a run
+// that was cut short. A failure sending to one recipient is logged and does
+// not abort the batch; that recipient is retried on the next run.
+func (s *SubscriptionService) Broadcast(ctx context.Context, postID int) (BroadcastResult, error) {
+	var result BroadcastResult
+	if err := s.ensureConfigured(); err != nil {
+		return result, err
+	}
+	post, err := s.postForBroadcast(postID)
+	if err != nil {
+		return result, err
+	}
+	recipients, err := s.queries.ListBroadcastRecipients(postID)
+	if err != nil {
+		return result, err
+	}
 
 	for _, r := range recipients {
-		unsubToken := GenerateSubscriptionToken(s.tokenSecret, r.ID, PurposeUnsubscribe)
-		unsubLink := fmt.Sprintf("%s/unsubscribe?sid=%d&token=%s", s.frontendURL, r.ID, unsubToken)
-		body, renderErr := RenderBroadcast(BroadcastEmailData{
-			PostTitle:       postTitle,
-			PostURL:         postURL,
-			UnsubscribeLink: unsubLink,
-		})
-		if renderErr != nil {
-			return sent, failed, renderErr
-		}
-		if err := s.sender.Send(ctx, email.Message{To: r.Email, Subject: subject, HTMLBody: body}); err != nil {
-			log.Printf("broadcast: failed to send to subscriber %d: %v", r.ID, err)
-			failed++
+		if r.Delivered {
+			result.Skipped++
 			continue
 		}
-		sent++
+		msg, err := s.broadcastEmail(post, r.ID, r.Email, "")
+		if err != nil {
+			return result, err
+		}
+		if err := s.sender.Send(ctx, msg); err != nil {
+			log.Printf("broadcast: failed to send to subscriber %d: %v", r.ID, err)
+			result.Failed++
+			continue
+		}
+		result.Sent++
+		// The email is out; if recording it fails, say so but go on, so one
+		// bad write does not stop the rest from being emailed.
+		if err := s.queries.RecordDelivery(postID, r.ID); err != nil {
+			log.Printf("broadcast: sent to subscriber %d but could not record it: %v", r.ID, err)
+		}
 	}
 
-	return sent, failed, nil
+	return result, nil
+}
+
+// SendTestBroadcast sends the post's new-post email to one address, marked as a
+// test, to check the real thing before it goes out. It is not recorded, so it
+// does not stand in for the broadcast.
+func (s *SubscriptionService) SendTestBroadcast(ctx context.Context, postID int, to string) error {
+	if err := s.ensureConfigured(); err != nil {
+		return err
+	}
+	post, err := s.postForBroadcast(postID)
+	if err != nil {
+		return err
+	}
+	// Subscriber 0 does not exist, so its unsubscribe link does nothing.
+	msg, err := s.broadcastEmail(post, 0, to, "[Test] ")
+	if err != nil {
+		return err
+	}
+	return s.sender.Send(ctx, msg)
 }
 
 // sendConfirmEmail generates a confirmation token and link for subscriberID

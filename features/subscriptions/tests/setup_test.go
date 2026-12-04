@@ -64,6 +64,12 @@ func setupTestDB(t *testing.T) *sql.DB {
 			title      TEXT,
 			visible    INTEGER NOT NULL DEFAULT 1
 		);
+		CREATE TABLE broadcast_deliveries (
+			post_id       INTEGER NOT NULL,
+			subscriber_id INTEGER NOT NULL,
+			sent_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY (post_id, subscriber_id)
+		);
 	`)
 	if err != nil {
 		t.Fatal(err)
@@ -103,6 +109,41 @@ func insertTestPost(t *testing.T, db *sql.DB, path, title, content string) int {
 	}
 
 	return postID
+}
+
+// insertTestPostInLang is insertTestPost for a post whose only content is in lang.
+func insertTestPostInLang(t *testing.T, db *sql.DB, path, title, lang string) int {
+	t.Helper()
+	result, err := db.Exec("INSERT INTO posts (path_identifier) VALUES (?)", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := result.LastInsertId()
+	postID := int(id)
+
+	_, err = db.Exec(
+		"INSERT INTO post_contents (post_id, lang, path, content, title, visible) VALUES (?, ?, ?, 'body', ?, 1)",
+		postID, lang, path+".md", title,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return postID
+}
+
+// confirmedSubscriber signs email up and confirms it, returning its id.
+func confirmedSubscriber(t *testing.T, db *sql.DB, svc *services.SubscriptionService, emailAddr string) int {
+	t.Helper()
+	ctx := context.Background()
+	if err := svc.Subscribe(ctx, emailAddr); err != nil {
+		t.Fatal(err)
+	}
+	id, _, _, _ := getSubscriberByEmail(t, db, emailAddr)
+	token := services.GenerateSubscriptionToken(testTokenSecret, id, services.PurposeConfirm)
+	if err := svc.ConfirmSubscription(ctx, id, token); err != nil {
+		t.Fatal(err)
+	}
+	return id
 }
 
 func generateTestJWT(t *testing.T, userID int, email string) string {
