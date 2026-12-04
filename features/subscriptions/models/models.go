@@ -54,11 +54,19 @@ type SubscriptionStatusResponse struct {
 }
 
 // BroadcastRequest is the body of POST /api/admin/subscriptions/broadcast.
+// Exactly one of PostID and PostPath names the post. With TestTo set, the email
+// goes to that address only, instead of to the subscribers.
 type BroadcastRequest struct {
-	PostID int `json:"post_id"`
+	PostID   int    `json:"post_id,omitempty"`
+	PostPath string `json:"post_path,omitempty"`
+	TestTo   string `json:"test_to,omitempty"`
 }
 
+// BroadcastResponse counts what a broadcast did. Skipped are subscribers the
+// post's earlier broadcasts already reached.
 type BroadcastResponse struct {
-	Sent   int `json:"sent"`
-	Failed int `json:"failed"`
+	Sent    int  `json:"sent"`
+	Failed  int  `json:"failed"`
+	Skipped int  `json:"skipped"`
+	Test    bool `json:"test,omitempty"`
 }

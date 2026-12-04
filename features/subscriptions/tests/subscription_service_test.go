@@ -459,15 +459,15 @@ func TestSubscriptionServiceBroadcast(t *testing.T) {
 
 		messagesBeforeBroadcast := len(sender.messages())
 
-		sent, failed, err := svc.Broadcast(ctx, postID)
+		result, err := svc.Broadcast(ctx, postID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if sent != 2 {
-			t.Errorf("sent = %d, want 2", sent)
+		if result.Sent != 2 {
+			t.Errorf("sent = %d, want 2", result.Sent)
 		}
-		if failed != 0 {
-			t.Errorf("failed = %d, want 0", failed)
+		if result.Failed != 0 {
+			t.Errorf("failed = %d, want 0", result.Failed)
 		}
 
 		gotNewMessages := len(sender.messages()) - messagesBeforeBroadcast
@@ -494,15 +494,15 @@ func TestSubscriptionServiceBroadcast(t *testing.T) {
 		}
 		sender.failFor["fails@example.com"] = true
 
-		sent, failed, err := svc.Broadcast(ctx, postID)
+		result, err := svc.Broadcast(ctx, postID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if sent != 1 {
-			t.Errorf("sent = %d, want 1", sent)
+		if result.Sent != 1 {
+			t.Errorf("sent = %d, want 1", result.Sent)
 		}
-		if failed != 1 {
-			t.Errorf("failed = %d, want 1", failed)
+		if result.Failed != 1 {
+			t.Errorf("failed = %d, want 1", result.Failed)
 		}
 	})
 
@@ -510,7 +510,7 @@ func TestSubscriptionServiceBroadcast(t *testing.T) {
 		db := setupTestDB(t)
 		svc := setupService(t, db, newFakeSender())
 
-		_, _, err := svc.Broadcast(ctx, 99999)
+		_, err := svc.Broadcast(ctx, 99999)
 		if err != services.ErrPostNotFound {
 			t.Errorf("err = %v, want ErrPostNotFound", err)
 		}
@@ -558,7 +558,7 @@ func TestSubscriptionServiceEmailBodiesUseTemplates(t *testing.T) {
 		}
 
 		messagesBeforeBroadcast := len(sender.messages())
-		if _, _, err := svc.Broadcast(ctx, postID); err != nil {
+		if _, err := svc.Broadcast(ctx, postID); err != nil {
 			t.Fatal(err)
 		}
 		msgs := sender.messages()
@@ -569,7 +569,7 @@ func TestSubscriptionServiceEmailBodiesUseTemplates(t *testing.T) {
 		if !strings.Contains(body, "Templating 101") {
 			t.Error("expected broadcast email body to include the post title")
 		}
-		if !strings.Contains(body, testFrontendURL+"/cryptography-101/templating") {
+		if !strings.Contains(body, testFrontendURL+"/en/blog/cryptography-101/templating/") {
 			t.Error("expected broadcast email body to include the post link")
 		}
 		if !strings.Contains(body, testFrontendURL+"/unsubscribe?sid=") {
