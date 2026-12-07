@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/mail"
+	"strconv"
 	"time"
 )
 
@@ -80,10 +81,36 @@ func (s *ResendSender) Send(ctx context.Context, msg Message) error {
 	}
 	defer resp.Body.Close() //nolint:errcheck // read-side close, nothing actionable on failure
 
+	if resp.StatusCode == http.StatusTooManyRequests {
+		body, _ := io.ReadAll(resp.Body)
+		return &RateLimitError{RetryAfter: parseRetryAfter(resp.Header.Get("Retry-After")), Body: string(body)}
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		body, _ := io.ReadAll(resp.Body)
 		return fmt.Errorf("resend: unexpected status %d: %s", resp.StatusCode, string(body))
 	}
 
 	return nil
+}
+
+// RateLimitError means Resend refused a send because too many requests came
+// too quickly. RetryAfter is how long Resend asked us to wait, or zero if it
+// did not say.
+type RateLimitError struct {
+	RetryAfter time.Duration
+	Body       string
+}
+
+func (e *RateLimitError) Error() string {
+	return fmt.Sprintf("resend: unexpected status %d: %s", http.StatusTooManyRequests, e.Body)
+}
+
+// parseRetryAfter reads a Retry-After header given in seconds. Anything else,
+// including the HTTP-date form Resend does not use, counts as not given.
+func parseRetryAfter(v string) time.Duration {
+	secs, err := strconv.ParseFloat(v, 64)
+	if err != nil || secs < 0 {
+		return 0
+	}
+	return time.Duration(secs * float64(time.Second))
 }
