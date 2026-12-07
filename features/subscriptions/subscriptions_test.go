@@ -42,9 +42,9 @@ func TestMissingEmailSettings(t *testing.T) {
 }
 
 func TestNewSender(t *testing.T) {
-	t.Run("is the real provider when its settings are present", func(t *testing.T) {
-		if _, ok := newSender(configured()).(*email.ResendSender); !ok {
-			t.Error("want a ResendSender")
+	t.Run("is the real provider, throttled, when its settings are present", func(t *testing.T) {
+		if _, ok := newSender(configured()).(*email.ThrottledSender); !ok {
+			t.Error("want a ThrottledSender")
 		}
 	})
 

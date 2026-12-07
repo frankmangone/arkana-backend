@@ -103,6 +103,8 @@ Request:
 
 Response: `{ "sent": 42, "failed": 1 }`. A failure sending to one recipient is logged and does not abort the batch.
 
+Sends are throttled to one every 200ms (Resend allows 10/s on this account), shared across all email the server sends, so a broadcast to N subscribers takes about N/5 seconds. A send Resend still rejects with `429` is retried up to 3 times, after its `Retry-After` (or 1s). See `shared/email/throttled.go`.
+
 - `401` (generic message) if the signature is missing/invalid or the timestamp is more than 5 minutes old — doesn't reveal which check failed.
 - `404` if the post has no content row.
 

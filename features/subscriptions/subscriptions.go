@@ -31,13 +31,14 @@ func missingEmailSettings(cfg *config.Config) []string {
 	return missing
 }
 
-// newSender is the Resend sender, or one that refuses to send when Resend's
+// newSender is the Resend sender, throttled to stay under Resend's rate limit,
+// or one that refuses to send when Resend's
 // settings are missing, so that is clear instead of a request that cannot work.
 func newSender(cfg *config.Config) email.Sender {
 	if cfg.ResendAPIKey == "" || cfg.ResendFromEmail == "" {
 		return email.UnconfiguredSender{}
 	}
-	return email.NewResendSender(cfg.ResendAPIKey, cfg.ResendFromEmail)
+	return email.NewThrottledSender(email.NewResendSender(cfg.ResendAPIKey, cfg.ResendFromEmail), email.DefaultSendInterval)
 }
 
 // Initialize wires the subscription routes. A server without the email
