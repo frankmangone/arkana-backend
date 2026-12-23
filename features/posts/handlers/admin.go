@@ -49,6 +49,29 @@ func (h *AdminPostHandler) Publish(w http.ResponseWriter, r *http.Request) {
 	httputil.WriteJSON(w, http.StatusOK, models.PublishPostResponse{Published: true})
 }
 
+// Delete handles DELETE /api/admin/posts.
+func (h *AdminPostHandler) Delete(w http.ResponseWriter, r *http.Request) {
+	var req models.DeletePostRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		httputil.WriteError(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+
+	err := h.service.Delete(req.Lang, req.Path)
+	switch {
+	case errors.Is(err, services.ErrInvalidPost):
+		httputil.WriteError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, services.ErrPostNotPublished):
+		httputil.WriteError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, services.ErrPostInReadingList):
+		httputil.WriteError(w, http.StatusConflict, err.Error())
+	case err != nil:
+		httputil.WriteError(w, http.StatusInternalServerError, "failed to delete post")
+	default:
+		httputil.WriteJSON(w, http.StatusOK, models.DeletePostResponse{Deleted: true})
+	}
+}
+
 // ListContent handles GET /api/admin/posts, returning a page of
 // post_contents rows for the CI content pull - not for public consumption.
 func (h *AdminPostHandler) ListContent(w http.ResponseWriter, r *http.Request) {

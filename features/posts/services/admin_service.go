@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -35,6 +36,14 @@ type WriterResolver interface {
 var ErrUnknownTags = errors.New("unknown tag(s)")
 var ErrMissingAuthor = errors.New("post is missing required frontmatter field: author")
 var ErrUnknownAuthor = errors.New("unknown author")
+var ErrInvalidPost = errors.New("invalid language or path")
+var ErrPostNotPublished = errors.New("post is not published in that language")
+var ErrPostInReadingList = errors.New("post is listed in reading lists")
+
+var (
+	langPattern = regexp.MustCompile(`^[a-z]{2}$`)
+	pathPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$`)
+)
 
 // PublishInput is the raw content for one (post, language) pair, coming
 // straight from a CI publish workflow with no pre-processing - frontmatter
@@ -138,4 +147,55 @@ func (s *AdminPostService) Publish(input PublishInput) error {
 	searchContent := stripMarkdownForSearch(body)
 
 	return s.indexer.IndexPost(input.Lang, input.Path, title, description, searchContent, tags)
+}
+
+// Delete takes one language of a post out of search and soft deletes its
+// content, so it is no longer built or emailed. Likes, comments and read
+// marks are kept, and publishing the same path/lang again restores it.
+// Search goes first: if it fails nothing has changed and the call can be
+// repeated. The last remaining language of a post cannot be deleted while a
+// reading list points to it.
+func (s *AdminPostService) Delete(lang, path string) error {
+	if !langPattern.MatchString(lang) || !pathPattern.MatchString(path) {
+		return ErrInvalidPost
+	}
+	contentPath := path + ".md"
+
+	postID, err := s.queries.GetPublishedPostID(lang, contentPath)
+	if errors.Is(err, sql.ErrNoRows) {
+		// A search document can outlive its row; clear it all the same.
+		if err := s.indexer.RemovePost(lang, path); err != nil {
+			return err
+		}
+		return ErrPostNotPublished
+	}
+	if err != nil {
+		return err
+	}
+
+	if err := s.checkNotListed(postID, lang, path); err != nil {
+		return err
+	}
+
+	if err := s.indexer.RemovePost(lang, path); err != nil {
+		return err
+	}
+	return s.queries.SoftDeletePostContent(lang, contentPath)
+}
+
+// checkNotListed returns ErrPostInReadingList when deleting lang would leave
+// a reading list pointing at a post with no content left.
+func (s *AdminPostService) checkNotListed(postID int, lang, path string) error {
+	hasOther, err := s.queries.HasOtherPublishedLang(postID, lang)
+	if err != nil || hasOther {
+		return err
+	}
+	slugs, err := s.queries.ReadingListSlugs(path)
+	if err != nil {
+		return err
+	}
+	if len(slugs) > 0 {
+		return fmt.Errorf("%w: %s", ErrPostInReadingList, strings.Join(slugs, ", "))
+	}
+	return nil
 }

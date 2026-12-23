@@ -29,4 +29,5 @@ func RegisterRoutes(router *mux.Router, ps *services.PostService, cs *services.C
 	router.Handle("/api/posts/{path:.*}/comments", auth.RequireAuth(http.HandlerFunc(commentHandler.CreateComment))).Methods("POST", "OPTIONS")
 	router.Handle("/api/admin/posts", adminAuth.RequireHMAC(http.HandlerFunc(adminHandler.Publish))).Methods("POST", "OPTIONS")
 	router.Handle("/api/admin/posts", adminAuth.RequireHMAC(http.HandlerFunc(adminHandler.ListContent))).Methods("GET", "OPTIONS")
+	router.Handle("/api/admin/posts", adminAuth.RequireHMAC(http.HandlerFunc(adminHandler.Delete))).Methods("DELETE", "OPTIONS")
 }

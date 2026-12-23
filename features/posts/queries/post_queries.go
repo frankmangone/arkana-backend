@@ -89,15 +89,20 @@ func (q *SQLPostQueries) GetByID(id int) (*models.Post, error) {
 	return &p, nil
 }
 
-// MissingPaths returns the subset of paths that have no row in posts.
-// Returns nil for an empty input without querying.
+// MissingPaths returns the subset of paths that have no row in posts, or
+// whose content is deleted in every language. Returns nil for an empty input
+// without querying.
 func (q *SQLPostQueries) MissingPaths(paths []string) ([]string, error) {
 	if len(paths) == 0 {
 		return nil, nil
 	}
 
 	rows, err := q.db.Query(
-		fmt.Sprintf("SELECT path_identifier FROM posts WHERE path_identifier IN (%s)", dbpkg.Placeholders(len(paths))),
+		fmt.Sprintf(`SELECT p.path_identifier FROM posts p
+		 WHERE p.path_identifier IN (%s)
+		   AND (NOT EXISTS (SELECT 1 FROM post_contents pc WHERE pc.post_id = p.id)
+		        OR EXISTS (SELECT 1 FROM post_contents pc WHERE pc.post_id = p.id AND pc.deleted_at IS NULL))`,
+			dbpkg.Placeholders(len(paths))),
 		dbpkg.ToAny(paths)...,
 	)
 	if err != nil {
@@ -358,15 +363,15 @@ func (q *SQLPostQueries) UserHasLiked(postID, userID int) (bool, error) {
 // ListContentPage returns one page of post_contents rows (ordered by id for
 // stable pagination) plus the total count. Hidden rows are included: the
 // frontend builds their pages so direct links work, and leaves them out of
-// listings itself.
+// listings itself. Deleted rows are not.
 func (q *SQLPostQueries) ListContentPage(limit, offset int) ([]models.AdminPostContentItem, int, error) {
 	var total int
-	if err := q.db.QueryRow("SELECT COUNT(*) FROM post_contents").Scan(&total); err != nil {
+	if err := q.db.QueryRow("SELECT COUNT(*) FROM post_contents WHERE deleted_at IS NULL").Scan(&total); err != nil {
 		return nil, 0, err
 	}
 
 	rows, err := q.db.Query(
-		"SELECT lang, path, content FROM post_contents ORDER BY id ASC LIMIT ? OFFSET ?",
+		"SELECT lang, path, content FROM post_contents WHERE deleted_at IS NULL ORDER BY id ASC LIMIT ? OFFSET ?",
 		limit, offset,
 	)
 	if err != nil {

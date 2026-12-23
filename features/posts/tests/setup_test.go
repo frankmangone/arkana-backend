@@ -92,9 +92,23 @@ func setupTestDB(t *testing.T) *sql.DB {
 			title      TEXT,
 			thumbnail  TEXT,
 			visible    INTEGER NOT NULL DEFAULT 1,
+			deleted_at TIMESTAMP,
 			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 			updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 			UNIQUE (lang, path)
+		);
+		CREATE TABLE reading_lists (
+			id   INTEGER PRIMARY KEY AUTOINCREMENT,
+			slug TEXT UNIQUE NOT NULL
+		);
+		CREATE TABLE reading_list_modules (
+			id              INTEGER PRIMARY KEY AUTOINCREMENT,
+			reading_list_id INTEGER NOT NULL
+		);
+		CREATE TABLE reading_list_items (
+			id        INTEGER PRIMARY KEY AUTOINCREMENT,
+			module_id INTEGER NOT NULL,
+			post_path TEXT NOT NULL
 		);
 		CREATE TABLE notifications (
 			id                INTEGER PRIMARY KEY AUTOINCREMENT,

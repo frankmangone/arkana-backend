@@ -67,7 +67,8 @@ func setupTestDB(t *testing.T) *sql.DB {
 			path       TEXT NOT NULL,
 			content    TEXT NOT NULL,
 			title      TEXT,
-			visible    INTEGER NOT NULL DEFAULT 1
+			visible    INTEGER NOT NULL DEFAULT 1,
+			deleted_at TIMESTAMP
 		);
 		CREATE TABLE broadcast_deliveries (
 			post_id       INTEGER NOT NULL,

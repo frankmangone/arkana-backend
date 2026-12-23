@@ -1,8 +1,8 @@
 # Posts module — admin publish endpoint
 
-Documents the CI-facing addition to the `posts` module: a single
-HMAC-authenticated endpoint that publishes a post from raw markdown,
-called by the `arkana-content` repo's `publish.yml` GitHub Action.
+Documents the CI-facing side of the `posts` module: HMAC-authenticated
+endpoints that publish, delete and list post content. Publishing is called by
+the `arkana-content` repo's `publish.yml` GitHub Action.
 
 ## Config
 
@@ -45,7 +45,7 @@ only) — no markdown/YAML parsing logic needs to live outside the backend.
 Response: `{"published": true}`.
 
 Re-publishing the same `path`/`lang` updates the existing `post_contents`
-row rather than creating a duplicate. A `path` used across multiple
+row rather than creating a duplicate, and restores it if it was deleted. A `path` used across multiple
 languages shares the same underlying `posts` row.
 
 - `401` (generic message) on an invalid/missing signature or a timestamp
@@ -55,6 +55,34 @@ languages shares the same underlying `posts` row.
   indexing failures both count as failures — nothing is left half-written
   from the caller's perspective, though the `posts` row itself is
   idempotent to retry).
+
+## `DELETE /api/admin/posts`
+
+Takes one language of a post out of search and soft deletes it: the
+`post_contents` row gets a `deleted_at`, so it is no longer pulled for builds
+or emailed. Likes, comments and read marks are kept. Publishing the same
+`path`/`lang` again restores it.
+
+Same HMAC headers as `POST`, computed over the request body.
+
+Request (`path` without the `.md` extension):
+```json
+{ "path": "cryptography-101/hashing", "lang": "en" }
+```
+
+Response: `{"deleted": true}`.
+
+- `400` if `lang` is not two lowercase letters or `path` is not
+  slash-separated letters, digits, `-` and `_`.
+- `404` if the post is not published in that language (or already deleted).
+  Any search document under that `path`/`lang` is removed all the same.
+- `409` if this is the post's last language and reading lists point to it;
+  the message names them.
+- `500` on a DB or Meilisearch failure. Search is updated first, so the call
+  can simply be repeated.
+
+A post deleted in every language also counts as unknown when a reading list
+or a question set that references it is published.
 
 ## `GET /api/admin/posts`
 
@@ -73,7 +101,8 @@ Query params:
   rather than rejected. Rejected with `400` if `<1` or non-numeric.
 - `offset` — default `0`. Rejected with `400` if negative or non-numeric.
 
-Only rows with `visible = 1` in `post_contents` are ever returned.
+Deleted rows are never returned. Hidden rows (`visible: false`) are, so the
+frontend can build their pages for direct links.
 
 Response:
 ```json
@@ -87,7 +116,7 @@ Response:
 
 `content` is the full raw markdown verbatim, frontmatter included — the
 same value `Publish` stored in `post_contents.content` (see above). `total`
-is the total count of visible rows regardless of the current page's
+is the total count of rows that are not deleted, regardless of the current page's
 `limit`/`offset`, so the caller knows when to stop paging.
 
 Since the uniqueness constraint on `post_contents` is `(lang, path)` and
