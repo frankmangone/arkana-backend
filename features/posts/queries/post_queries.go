@@ -30,7 +30,7 @@ type PostQueries interface {
 	ListFlaggedPaths(userID int, flag models.Flag) ([]models.FlaggedPost, error)
 	GetPostInfo(path string) (postID, likeCount int, err error)
 	UserHasLiked(postID, userID int) (bool, error)
-	ListVisibleContentPage(limit, offset int) ([]models.AdminPostContentItem, int, error)
+	ListContentPage(limit, offset int) ([]models.AdminPostContentItem, int, error)
 	WithTx(tx *sql.Tx) PostQueries
 }
 
@@ -355,16 +355,18 @@ func (q *SQLPostQueries) UserHasLiked(postID, userID int) (bool, error) {
 	return true, nil
 }
 
-// ListVisibleContentPage returns one page of visible post_contents rows
-// (ordered by id for stable pagination) plus the total visible count.
-func (q *SQLPostQueries) ListVisibleContentPage(limit, offset int) ([]models.AdminPostContentItem, int, error) {
+// ListContentPage returns one page of post_contents rows (ordered by id for
+// stable pagination) plus the total count. Hidden rows are included: the
+// frontend builds their pages so direct links work, and leaves them out of
+// listings itself.
+func (q *SQLPostQueries) ListContentPage(limit, offset int) ([]models.AdminPostContentItem, int, error) {
 	var total int
-	if err := q.db.QueryRow("SELECT COUNT(*) FROM post_contents WHERE visible = 1").Scan(&total); err != nil {
+	if err := q.db.QueryRow("SELECT COUNT(*) FROM post_contents").Scan(&total); err != nil {
 		return nil, 0, err
 	}
 
 	rows, err := q.db.Query(
-		"SELECT lang, path, content FROM post_contents WHERE visible = 1 ORDER BY id ASC LIMIT ? OFFSET ?",
+		"SELECT lang, path, content FROM post_contents ORDER BY id ASC LIMIT ? OFFSET ?",
 		limit, offset,
 	)
 	if err != nil {

@@ -49,7 +49,7 @@ func (h *AdminPostHandler) Publish(w http.ResponseWriter, r *http.Request) {
 	httputil.WriteJSON(w, http.StatusOK, models.PublishPostResponse{Published: true})
 }
 
-// ListContent handles GET /api/admin/posts, returning a page of visible
+// ListContent handles GET /api/admin/posts, returning a page of
 // post_contents rows for the CI content pull - not for public consumption.
 func (h *AdminPostHandler) ListContent(w http.ResponseWriter, r *http.Request) {
 	limit := defaultContentLimit
@@ -75,7 +75,7 @@ func (h *AdminPostHandler) ListContent(w http.ResponseWriter, r *http.Request) {
 		offset = parsed
 	}
 
-	items, total, err := h.posts.ListVisibleContentPage(limit, offset)
+	items, total, err := h.posts.ListContentPage(limit, offset)
 	if err != nil {
 		httputil.WriteError(w, http.StatusInternalServerError, "failed to list post content")
 		return

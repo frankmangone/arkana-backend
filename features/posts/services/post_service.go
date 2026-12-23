@@ -278,8 +278,8 @@ func (s *PostService) GetPostInfo(path string, userID int) (*models.PostInfoResp
 	}, nil
 }
 
-// ListVisibleContentPage returns one page of visible post_contents rows
-// plus the total visible count, for the admin-authenticated CI content pull.
-func (s *PostService) ListVisibleContentPage(limit, offset int) ([]models.AdminPostContentItem, int, error) {
-	return s.queries.ListVisibleContentPage(limit, offset)
+// ListContentPage returns one page of post_contents rows, hidden ones
+// included, plus the total count, for the admin-authenticated CI content pull.
+func (s *PostService) ListContentPage(limit, offset int) ([]models.AdminPostContentItem, int, error) {
+	return s.queries.ListContentPage(limit, offset)
 }

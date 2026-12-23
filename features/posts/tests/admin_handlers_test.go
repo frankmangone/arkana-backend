@@ -97,7 +97,7 @@ func TestPublishHandler(t *testing.T) {
 }
 
 func TestListContentHandler(t *testing.T) {
-	t.Run("returns visible post content with a valid HMAC signature", func(t *testing.T) {
+	t.Run("returns all post content, hidden included, with a valid HMAC signature", func(t *testing.T) {
 		db := setupTestDB(t)
 		router := setupRouter(t, db)
 
@@ -120,11 +120,11 @@ func TestListContentHandler(t *testing.T) {
 		if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {
 			t.Fatal(err)
 		}
-		if resp.Total != 1 {
-			t.Fatalf("total = %d, want 1 (hidden row excluded)", resp.Total)
+		if resp.Total != 2 {
+			t.Fatalf("total = %d, want 2 (hidden row included)", resp.Total)
 		}
-		if len(resp.Data) != 1 || resp.Data[0].Path != "cryptography-101/list-content.md" {
-			t.Fatalf("data = %+v, want the one visible row", resp.Data)
+		if len(resp.Data) != 2 || resp.Data[0].Path != "cryptography-101/list-content.md" {
+			t.Fatalf("data = %+v, want both rows", resp.Data)
 		}
 	})
 

@@ -206,9 +206,8 @@ func (s *SearchService) SearchTags(lang, query string) (*models.TagSearchRespons
 // by arkana-frontend's publish-content.js so re-publishing a post updates
 // the same document rather than creating a duplicate.
 func (s *SearchService) IndexPost(lang, path, title, description, content string, tags []string) error {
-	id := fmt.Sprintf("%s-%s", lang, strings.ReplaceAll(path, "/", "-"))
 	doc := map[string]any{
-		"id":          id,
+		"id":          documentID(lang, path),
 		"lang":        lang,
 		"path":        path,
 		"title":       title,
@@ -223,20 +222,45 @@ func (s *SearchService) IndexPost(lang, path, title, description, content string
 	return s.postMeili(url, []any{doc}, &out)
 }
 
-// postMeili sends a JSON payload to a Meilisearch endpoint and decodes the
-// 200 response into out; any transport or non-200 failure is wrapped in
-// ErrSearchUnavailable where appropriate.
+// RemovePost deletes a post's document from its per-language index.
+// Meilisearch accepts the request whether or not the document exists, so
+// removing a post that was never indexed is not an error.
+func (s *SearchService) RemovePost(lang, path string) error {
+	url := fmt.Sprintf("%s/indexes/posts_%s/documents/%s", s.host, lang, documentID(lang, path))
+
+	var out any
+	return s.doMeili(http.MethodDelete, url, nil, &out)
+}
+
+func documentID(lang, path string) string {
+	return fmt.Sprintf("%s-%s", lang, strings.ReplaceAll(path, "/", "-"))
+}
+
+// postMeili sends a JSON payload to a Meilisearch endpoint; see doMeili.
 func (s *SearchService) postMeili(url string, payload any, out any) error {
-	body, err := json.Marshal(payload)
-	if err != nil {
-		return fmt.Errorf("failed to encode request: %w", err)
+	return s.doMeili(http.MethodPost, url, payload, out)
+}
+
+// doMeili sends a request to a Meilisearch endpoint and decodes the 2xx
+// response into out; any transport or non-2xx failure is wrapped in
+// ErrSearchUnavailable. A nil payload sends no body.
+func (s *SearchService) doMeili(method, url string, payload any, out any) error {
+	var body io.Reader
+	if payload != nil {
+		encoded, err := json.Marshal(payload)
+		if err != nil {
+			return fmt.Errorf("failed to encode request: %w", err)
+		}
+		body = bytes.NewReader(encoded)
 	}
 
-	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
+	req, err := http.NewRequest(method, url, body)
 	if err != nil {
 		return fmt.Errorf("failed to build request: %w", err)
 	}
-	req.Header.Set("Content-Type", "application/json")
+	if payload != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	req.Header.Set("Authorization", "Bearer "+s.masterKey)
 
 	resp, err := s.httpClient.Do(req)

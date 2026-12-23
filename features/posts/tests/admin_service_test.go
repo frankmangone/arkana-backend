@@ -13,6 +13,7 @@ import (
 // making real Meilisearch calls.
 type fakeIndexer struct {
 	calls   []indexCall
+	removed []string
 	failErr error
 }
 
@@ -26,6 +27,14 @@ func (f *fakeIndexer) IndexPost(lang, path, title, description, content string, 
 		return f.failErr
 	}
 	f.calls = append(f.calls, indexCall{lang, path, title, description, content, tags})
+	return nil
+}
+
+func (f *fakeIndexer) RemovePost(lang, path string) error {
+	if f.failErr != nil {
+		return f.failErr
+	}
+	f.removed = append(f.removed, lang+"/"+path)
 	return nil
 }
 
@@ -216,6 +225,55 @@ func TestAdminPostServicePublish(t *testing.T) {
 		}
 		if postCount != 1 {
 			t.Errorf("posts row count = %d, want 1 (shared across languages)", postCount)
+		}
+	})
+
+	t.Run("keeps a visible: false post out of search, and brings it back once visible", func(t *testing.T) {
+		db := setupTestDB(t)
+		postSvc := services.NewPostService(db, notifservices.NewNotificationService(db))
+		indexer := &fakeIndexer{}
+		adminSvc := services.NewAdminPostService(db, postSvc, indexer, &fakeTagChecker{}, newFakeWriterResolver())
+
+		publish := func(visibleLine string) bool {
+			t.Helper()
+			raw := "---\ntitle: T\nauthor: test-writer\n" + visibleLine + "---\nC\n"
+			if err := adminSvc.Publish(services.PublishInput{Path: "a/draft", Lang: "en", RawContent: raw}); err != nil {
+				t.Fatal(err)
+			}
+			var visible bool
+			if err := db.QueryRow("SELECT visible FROM post_contents WHERE path = 'a/draft.md'").Scan(&visible); err != nil {
+				t.Fatal(err)
+			}
+			return visible
+		}
+
+		if publish("visible: false\n") {
+			t.Error("visible = true, want false")
+		}
+		if len(indexer.calls) != 0 {
+			t.Errorf("index calls = %d, want 0 for a hidden post", len(indexer.calls))
+		}
+		if len(indexer.removed) != 1 || indexer.removed[0] != "en/a/draft" {
+			t.Errorf("removed = %v, want [en/a/draft]", indexer.removed)
+		}
+
+		if !publish("") {
+			t.Error("visible = false, want true when the flag is absent")
+		}
+		if len(indexer.calls) != 1 {
+			t.Errorf("index calls = %d, want 1 once visible", len(indexer.calls))
+		}
+	})
+
+	t.Run("propagates a search removal failure", func(t *testing.T) {
+		db := setupTestDB(t)
+		postSvc := services.NewPostService(db, notifservices.NewNotificationService(db))
+		indexer := &fakeIndexer{failErr: errors.New("meilisearch down")}
+		adminSvc := services.NewAdminPostService(db, postSvc, indexer, &fakeTagChecker{}, newFakeWriterResolver())
+
+		err := adminSvc.Publish(services.PublishInput{Path: "a/draft", Lang: "en", RawContent: "---\ntitle: T\nauthor: test-writer\nvisible: false\n---\nC\n"})
+		if err == nil {
+			t.Fatal("expected an error when removal from search fails")
 		}
 	})
 
