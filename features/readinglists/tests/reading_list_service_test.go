@@ -2,6 +2,7 @@ package tests
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 
 	"arkana/features/readinglists/models"
@@ -256,6 +257,39 @@ func TestReadingListServicePublish(t *testing.T) {
 }
 
 func TestReadingListServiceListAll(t *testing.T) {
+	t.Run("returns each language's questions, and drops them when republished without", func(t *testing.T) {
+		db := setupTestDB(t)
+		svc := newReadingListService(db)
+		payload := samplePayload()
+		en := payload.Translations["en"]
+		en.Questions = []string{"How does money work without banks?", "Who keeps the ledger?"}
+		payload.Translations["en"] = en
+
+		publishAndList := func(p models.ReadingListPayload) map[string]models.Translation {
+			t.Helper()
+			if err := svc.Publish(p); err != nil {
+				t.Fatal(err)
+			}
+			lists, err := svc.ListAll()
+			if err != nil {
+				t.Fatal(err)
+			}
+			return lists[0].Translations
+		}
+
+		got := publishAndList(payload)
+		if !reflect.DeepEqual(got["en"].Questions, en.Questions) {
+			t.Errorf("en questions = %v, want %v", got["en"].Questions, en.Questions)
+		}
+		if got["es"].Questions != nil {
+			t.Errorf("es questions = %v, want none", got["es"].Questions)
+		}
+
+		if got := publishAndList(samplePayload()); got["en"].Questions != nil {
+			t.Errorf("en questions = %v, want none after republishing without", got["en"].Questions)
+		}
+	})
+
 	t.Run("returns lists ordered by slug, modules and items ordered by position, full translation maps", func(t *testing.T) {
 		db := setupTestDB(t)
 		svc := newReadingListService(db)

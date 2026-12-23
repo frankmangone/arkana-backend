@@ -32,6 +32,7 @@ func setupTestDB(t *testing.T) *sql.DB {
 			lang            TEXT NOT NULL,
 			title           TEXT NOT NULL,
 			description     TEXT NOT NULL,
+			questions       TEXT,
 			UNIQUE (reading_list_id, lang)
 		);
 		CREATE TABLE reading_list_modules (

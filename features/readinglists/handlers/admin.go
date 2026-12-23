@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 
 	"arkana/features/readinglists/models"
 	"arkana/features/readinglists/services"
@@ -27,6 +28,11 @@ func (h *AdminReadingListHandler) Publish(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	if hasBlankQuestion(req.Translations) {
+		httputil.WriteError(w, http.StatusBadRequest, "questions must not be blank")
+		return
+	}
+
 	if err := h.service.Publish(req); err != nil {
 		if errors.Is(err, services.ErrUnknownPosts) {
 			httputil.WriteError(w, http.StatusBadRequest, err.Error())
@@ -37,6 +43,17 @@ func (h *AdminReadingListHandler) Publish(w http.ResponseWriter, r *http.Request
 	}
 
 	httputil.WriteJSON(w, http.StatusOK, models.PublishReadingListResponse{Published: true})
+}
+
+func hasBlankQuestion(translations map[string]models.Translation) bool {
+	for _, t := range translations {
+		for _, q := range t.Questions {
+			if strings.TrimSpace(q) == "" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // ListAll handles GET /api/admin/reading-lists, returning every reading

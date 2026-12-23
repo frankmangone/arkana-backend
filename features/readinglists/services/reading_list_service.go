@@ -82,7 +82,7 @@ func (s *ReadingListService) Publish(p models.ReadingListPayload) error {
 		}
 
 		for lang, t := range p.Translations {
-			if err := qtx.UpsertTranslation(listID, lang, t.Title, t.Description); err != nil {
+			if err := qtx.UpsertTranslation(listID, lang, t); err != nil {
 				return err
 			}
 		}

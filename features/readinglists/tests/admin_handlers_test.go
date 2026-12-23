@@ -103,6 +103,28 @@ func TestPublishReadingListHandler(t *testing.T) {
 		}
 	})
 
+	t.Run("rejects a blank question", func(t *testing.T) {
+		db := setupTestDB(t)
+		router := setupReadingListRouter(t, db, &fakePostChecker{})
+
+		payload := samplePayload()
+		en := payload.Translations["en"]
+		en.Questions = []string{"Who keeps the ledger?", "  "}
+		payload.Translations["en"] = en
+		body, _ := json.Marshal(payload)
+		headers := signAdminRequest(testAdminSecret, body)
+		req := httptest.NewRequest("POST", "/api/admin/reading-lists", bytes.NewReader(body))
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("status = %d, want 400; body: %s", rec.Code, rec.Body.String())
+		}
+	})
+
 	t.Run("rejects a payload referencing an unregistered post path", func(t *testing.T) {
 		db := setupTestDB(t)
 		router := setupReadingListRouter(t, db, &fakePostChecker{missing: []string{"blockchain-101/how-it-all-began"}})
