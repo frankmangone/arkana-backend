@@ -4,6 +4,7 @@ import (
 	"arkana/features/readinglists/models"
 	dbpkg "arkana/shared/db"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 )
 
@@ -12,7 +13,7 @@ type ReadingListQueries interface {
 	GetReadingListIDBySlug(slug string) (int64, error)
 	DeleteAllTranslations(listID int64) error
 	DeleteTranslationsNotIn(listID int64, langs []string) error
-	UpsertTranslation(listID int64, lang, title, description string) error
+	UpsertTranslation(listID int64, lang string, t models.Translation) error
 	DeleteModuleTree(listID int64) error
 	InsertModule(listID int64, m models.ModulePayload, position int) (int64, error)
 	InsertItem(moduleID int64, item models.ItemPayload) error
@@ -68,13 +69,24 @@ func (q *SQLReadingListQueries) DeleteTranslationsNotIn(listID int64, langs []st
 }
 
 // UpsertTranslation inserts or updates one (reading list, lang) translation.
-func (q *SQLReadingListQueries) UpsertTranslation(listID int64, lang, title, description string) error {
+func (q *SQLReadingListQueries) UpsertTranslation(listID int64, lang string, t models.Translation) error {
+	// Questions are only ever read back whole, so they live in one JSON column.
+	var questions sql.NullString
+	if len(t.Questions) > 0 {
+		encoded, err := json.Marshal(t.Questions)
+		if err != nil {
+			return err
+		}
+		questions = sql.NullString{String: string(encoded), Valid: true}
+	}
+
 	_, err := q.db.Exec(
-		`INSERT INTO reading_list_translations (reading_list_id, lang, title, description)
-		 VALUES (?, ?, ?, ?)
+		`INSERT INTO reading_list_translations (reading_list_id, lang, title, description, questions)
+		 VALUES (?, ?, ?, ?, ?)
 		 ON CONFLICT(reading_list_id, lang) DO UPDATE SET
-		   title = excluded.title, description = excluded.description`,
-		listID, lang, title, description,
+		   title = excluded.title, description = excluded.description,
+		   questions = excluded.questions`,
+		listID, lang, t.Title, t.Description, questions,
 	)
 	return err
 }
@@ -168,7 +180,7 @@ func (q *SQLReadingListQueries) ListAll() ([]models.ReadingListResponse, error) 
 
 func (q *SQLReadingListQueries) loadLists() (map[int64]models.ReadingListResponse, []int64, error) {
 	rows, err := q.db.Query(
-		`SELECT rl.id, rl.slug, rl.cover_image, rl.ongoing, rlt.lang, rlt.title, rlt.description
+		`SELECT rl.id, rl.slug, rl.cover_image, rl.ongoing, rlt.lang, rlt.title, rlt.description, rlt.questions
 		 FROM reading_lists rl
 		 LEFT JOIN reading_list_translations rlt ON rlt.reading_list_id = rl.id
 		 ORDER BY rl.slug`,
@@ -185,8 +197,8 @@ func (q *SQLReadingListQueries) loadLists() (map[int64]models.ReadingListRespons
 		var slug string
 		var coverImage sql.NullString
 		var ongoing bool
-		var lang, title, description sql.NullString
-		if err := rows.Scan(&id, &slug, &coverImage, &ongoing, &lang, &title, &description); err != nil {
+		var lang, title, description, questions sql.NullString
+		if err := rows.Scan(&id, &slug, &coverImage, &ongoing, &lang, &title, &description, &questions); err != nil {
 			return nil, nil, err
 		}
 		entry, ok := byID[id]
@@ -201,7 +213,13 @@ func (q *SQLReadingListQueries) loadLists() (map[int64]models.ReadingListRespons
 			order = append(order, id)
 		}
 		if lang.Valid {
-			entry.Translations[lang.String] = models.Translation{Title: title.String, Description: description.String}
+			t := models.Translation{Title: title.String, Description: description.String}
+			if questions.Valid {
+				if err := json.Unmarshal([]byte(questions.String), &t.Questions); err != nil {
+					return nil, nil, fmt.Errorf("questions of reading list %q (%s): %w", slug, lang.String, err)
+				}
+			}
+			entry.Translations[lang.String] = t
 		}
 		byID[id] = entry
 	}

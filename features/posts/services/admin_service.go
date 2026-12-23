@@ -8,11 +8,12 @@ import (
 	"strings"
 )
 
-// PostIndexer indexes a post into the search backend. Satisfied
+// PostIndexer adds a post to the search backend or takes it out. Satisfied
 // structurally by *search/services.SearchService, without this package
 // depending on it directly.
 type PostIndexer interface {
 	IndexPost(lang, path, title, description, content string, tags []string) error
+	RemovePost(lang, path string) error
 }
 
 // TagChecker validates that a set of tag slugs are all registered tags.
@@ -70,8 +71,10 @@ func NewAdminPostService(db *sql.DB, posts *PostService, indexer PostIndexer, ta
 // can be routed), upserts the posts/post_contents rows for one (path, lang)
 // with the full raw content (frontmatter included, since pull-content.js
 // writes this column's value out verbatim as the served .md file), and
-// indexes a search-stripped version of the body into search. Re-publishing
-// the same path/lang updates the existing row rather than duplicating it.
+// indexes a search-stripped version of the body into search. A post with
+// "visible: false" is stored as hidden and removed from search instead.
+// Re-publishing the same path/lang updates the existing row rather than
+// duplicating it.
 func (s *AdminPostService) Publish(input PublishInput) error {
 	frontmatter, body, err := parseFrontmatter(input.RawContent)
 	if err != nil {
@@ -83,6 +86,8 @@ func (s *AdminPostService) Publish(input PublishInput) error {
 	description := frontmatterString(frontmatter, "description")
 	tags := frontmatterStringSlice(frontmatter, "tags")
 	author := frontmatterString(frontmatter, "author")
+	// Posts are visible unless the frontmatter says otherwise.
+	visible := frontmatter["visible"] != false
 
 	if len(tags) > 0 {
 		if missing, err := s.tags.MissingTags(tags); err != nil {
@@ -122,8 +127,12 @@ func (s *AdminPostService) Publish(input PublishInput) error {
 		thumbnailCol = sql.NullString{String: thumbnail, Valid: true}
 	}
 
-	if err := s.queries.UpsertPostContent(post.ID, input.Lang, contentPath, input.RawContent, titleCol, thumbnailCol); err != nil {
+	if err := s.queries.UpsertPostContent(post.ID, input.Lang, contentPath, input.RawContent, titleCol, thumbnailCol, visible); err != nil {
 		return err
+	}
+
+	if !visible {
+		return s.indexer.RemovePost(input.Lang, input.Path)
 	}
 
 	searchContent := stripMarkdownForSearch(body)

@@ -5,6 +5,9 @@ package models
 type Translation struct {
 	Title       string `json:"title"`
 	Description string `json:"description"`
+	// Questions the list answers, one of which the homepage shows. Stored
+	// for reading lists only; modules ignore it.
+	Questions []string `json:"questions,omitempty"`
 }
 
 // ItemPayload's Slug is the item's own short identifier (e.g.

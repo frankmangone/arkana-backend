@@ -291,8 +291,8 @@ func TestToggleLikeNotifications(t *testing.T) {
 	})
 }
 
-func TestPostServiceListVisibleContentPage(t *testing.T) {
-	t.Run("returns only visible content, ordered by id", func(t *testing.T) {
+func TestPostServiceListContentPage(t *testing.T) {
+	t.Run("returns every row, hidden ones included, ordered by id", func(t *testing.T) {
 		db := setupTestDB(t)
 		svc := services.NewPostService(db, notifservices.NewNotificationService(db))
 		post, _ := svc.GetOrCreateByPath("cryptography-101/first")
@@ -301,15 +301,18 @@ func TestPostServiceListVisibleContentPage(t *testing.T) {
 		insertPostContent(t, db, post.ID, "en", "cryptography-101/second.md", "---\ntitle: Second\n---\nbody two\n", true)
 		insertPostContent(t, db, post.ID, "en", "cryptography-101/hidden.md", "---\ntitle: Hidden\n---\nbody three\n", false)
 
-		items, total, err := svc.ListVisibleContentPage(10, 0)
+		items, total, err := svc.ListContentPage(10, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if total != 2 {
-			t.Fatalf("total = %d, want 2 (hidden row excluded)", total)
+		if total != 3 {
+			t.Fatalf("total = %d, want 3 (hidden row included)", total)
 		}
-		if len(items) != 2 {
-			t.Fatalf("len(items) = %d, want 2", len(items))
+		if len(items) != 3 {
+			t.Fatalf("len(items) = %d, want 3", len(items))
+		}
+		if items[2].Path != "cryptography-101/hidden.md" {
+			t.Errorf("items[2] = %s, want the hidden row", items[2].Path)
 		}
 		if items[0].Path != "cryptography-101/first.md" || items[1].Path != "cryptography-101/second.md" {
 			t.Errorf("order = [%s, %s], want [cryptography-101/first.md, cryptography-101/second.md]", items[0].Path, items[1].Path)
@@ -323,7 +326,7 @@ func TestPostServiceListVisibleContentPage(t *testing.T) {
 		raw := "---\ntitle: Verbatim\n---\n# Heading\n\nSome body.\n"
 		insertPostContent(t, db, post.ID, "en", "cryptography-101/verbatim.md", raw, true)
 
-		items, _, err := svc.ListVisibleContentPage(10, 0)
+		items, _, err := svc.ListContentPage(10, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -344,7 +347,7 @@ func TestPostServiceListVisibleContentPage(t *testing.T) {
 			insertPostContent(t, db, post.ID, "en", path, "content", true)
 		}
 
-		page1, total, err := svc.ListVisibleContentPage(2, 0)
+		page1, total, err := svc.ListContentPage(2, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -355,7 +358,7 @@ func TestPostServiceListVisibleContentPage(t *testing.T) {
 			t.Fatalf("len(page1) = %d, want 2", len(page1))
 		}
 
-		page2, _, err := svc.ListVisibleContentPage(2, 2)
+		page2, _, err := svc.ListContentPage(2, 2)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -366,7 +369,7 @@ func TestPostServiceListVisibleContentPage(t *testing.T) {
 			t.Error("page1 and page2 overlap, want distinct rows")
 		}
 
-		page3, _, err := svc.ListVisibleContentPage(2, 4)
+		page3, _, err := svc.ListContentPage(2, 4)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -379,7 +382,7 @@ func TestPostServiceListVisibleContentPage(t *testing.T) {
 		db := setupTestDB(t)
 		svc := services.NewPostService(db, notifservices.NewNotificationService(db))
 
-		items, total, err := svc.ListVisibleContentPage(10, 0)
+		items, total, err := svc.ListContentPage(10, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -399,7 +402,7 @@ func TestPostServiceListVisibleContentPage(t *testing.T) {
 		insertPostContent(t, db, postID, "en", "cryptography-101/multilang.md", "english content", true)
 		insertPostContent(t, db, postID, "es", "cryptography-101/multilang.md", "contenido en espanol", true)
 
-		items, total, err := svc.ListVisibleContentPage(10, 0)
+		items, total, err := svc.ListContentPage(10, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
