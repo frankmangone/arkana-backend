@@ -67,8 +67,8 @@ func (s *PostService) SetWriterID(postID int, writerID int64) error {
 	return s.queries.SetWriterID(postID, writerID)
 }
 
-// MissingPaths returns the subset of paths that have no row in posts, for
-// publish-time validation by other features.
+// MissingPaths returns the subset of paths that have no row in posts or are
+// deleted, for publish-time validation by other features.
 func (s *PostService) MissingPaths(paths []string) ([]string, error) {
 	return s.queries.MissingPaths(paths)
 }

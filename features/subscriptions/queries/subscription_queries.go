@@ -172,7 +172,7 @@ func (q *SQLSubscriptionQueries) GetVisiblePostForBroadcast(postID int) (Broadca
 		 FROM posts p
 		 JOIN post_contents pc ON pc.post_id = p.id
 		 LEFT JOIN writers w ON w.id = p.writer_id
-		 WHERE p.id = ? AND pc.visible = 1
+		 WHERE p.id = ? AND pc.visible = 1 AND pc.deleted_at IS NULL
 		 ORDER BY pc.id ASC LIMIT 1`,
 		postID,
 	).Scan(&post.Path, &post.Lang, &post.Title, &post.Content, &author)

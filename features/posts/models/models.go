@@ -104,6 +104,17 @@ type PublishPostResponse struct {
 	Published bool `json:"published"`
 }
 
+// DeletePostRequest is the body of DELETE /api/admin/posts: one language of
+// one post, with the path given without the ".md" extension.
+type DeletePostRequest struct {
+	Path string `json:"path"`
+	Lang string `json:"lang"`
+}
+
+type DeletePostResponse struct {
+	Deleted bool `json:"deleted"`
+}
+
 // AdminPostContentItem is one page item for the admin/CI content pull -
 // just the fields the pull script writes to disk (lang, path, full raw
 // content with frontmatter). Title/thumbnail/description stay embedded in
@@ -115,7 +126,7 @@ type AdminPostContentItem struct {
 }
 
 // AdminPostContentListResponse wraps one page of AdminPostContentItem plus
-// the total visible count, so the calling pull script knows when to stop
+// the total count, so the calling pull script knows when to stop
 // paging.
 type AdminPostContentListResponse struct {
 	Data  []AdminPostContentItem `json:"data"`

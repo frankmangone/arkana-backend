@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -577,4 +578,25 @@ func TestBroadcastHandlerOptions(t *testing.T) {
 			t.Errorf("status = %d, want 503", rec.Code)
 		}
 	})
+}
+
+func TestBroadcastSkipsDeletedPosts(t *testing.T) {
+	db := setupTestDB(t)
+	sender := newFakeSender()
+	svc := setupService(t, db, sender)
+	postID := insertTestPost(t, db, "a/gone", "Gone", "body")
+	confirmedSubscriber(t, db, svc, "reader@example.com")
+	sentBefore := len(sender.messages())
+	if _, err := db.Exec("UPDATE post_contents SET deleted_at = CURRENT_TIMESTAMP WHERE post_id = ?", postID); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := svc.Broadcast(context.Background(), postID)
+
+	if !errors.Is(err, services.ErrPostNotFound) {
+		t.Errorf("err = %v, want ErrPostNotFound", err)
+	}
+	if got := len(sender.messages()); got != sentBefore {
+		t.Errorf("sent %d emails, want none", got-sentBefore)
+	}
 }

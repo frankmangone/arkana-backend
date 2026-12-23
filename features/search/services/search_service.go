@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -25,6 +26,10 @@ import (
 // ErrSearchUnavailable indicates the Meilisearch backend could not be reached
 // or returned an error.
 var ErrSearchUnavailable = errors.New("search backend unavailable")
+
+// documentIDPattern is the set of characters Meilisearch allows in a document
+// id. None of them can change which URL a request addresses.
+var documentIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 type SearchService struct {
 	db         *sql.DB
@@ -226,7 +231,11 @@ func (s *SearchService) IndexPost(lang, path, title, description, content string
 // Meilisearch accepts the request whether or not the document exists, so
 // removing a post that was never indexed is not an error.
 func (s *SearchService) RemovePost(lang, path string) error {
-	url := fmt.Sprintf("%s/indexes/posts_%s/documents/%s", s.host, lang, documentID(lang, path))
+	id := documentID(lang, path)
+	if !documentIDPattern.MatchString(id) {
+		return fmt.Errorf("invalid document id %q", id)
+	}
+	url := fmt.Sprintf("%s/indexes/posts_%s/documents/%s", s.host, lang, id)
 
 	var out any
 	return s.doMeili(http.MethodDelete, url, nil, &out)
