@@ -104,3 +104,24 @@ func TestSearchServiceRemovePost(t *testing.T) {
 		}
 	})
 }
+
+func TestSearchServiceRemovePostRejectsUnsafeIDs(t *testing.T) {
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		w.WriteHeader(http.StatusAccepted)
+		json.NewEncoder(w).Encode(map[string]any{"taskUid": 1})
+	}))
+	defer server.Close()
+	svc := NewSearchService(nil, server.URL, "master-key")
+
+	// The first pair would otherwise address the whole documents collection.
+	for _, input := range [][2]string{{"en/documents?", "x"}, {"en", "a?b"}, {"en", "a#b"}, {"en", ".."}} {
+		if err := svc.RemovePost(input[0], input[1]); err == nil {
+			t.Errorf("RemovePost(%q, %q) = nil, want an error", input[0], input[1])
+		}
+	}
+	if requests != 0 {
+		t.Errorf("requests = %d, want 0", requests)
+	}
+}
