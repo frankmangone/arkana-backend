@@ -203,3 +203,59 @@ func TestSubmitAnswerMalformedResponse(t *testing.T) {
 		t.Fatalf("answer status = %d, body = %s, want 400", answerRec.Code, answerRec.Body.String())
 	}
 }
+
+// TestCompletePerfectAttemptReturnsEmptyReviewList checks the raw JSON of a
+// perfect run. A nil Go slice is written as null, which len() can't tell
+// apart from an empty one, and clients that map over the list crash on it.
+func TestCompletePerfectAttemptReturnsEmptyReviewList(t *testing.T) {
+	db := setupTestDB(t)
+	router := setupQuizRouter(t, db)
+
+	userID := insertTestUser(t, db, "perfect@example.com")
+	insertTestModule(t, db, "blockchain-101", "bitcoin-and-fundamentals", "how-it-all-began", "blockchain-101/how-it-all-began")
+	postID := insertTestPost(t, db, "blockchain-101/how-it-all-began")
+
+	q, err := db.Exec(`INSERT INTO questions (uuid, slug, type, difficulty, answer_key) VALUES ('q1-uuid', 'q1', 'single_choice', 1, '{"correctOptionIds":["b"]}')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	questionID, _ := q.LastInsertId()
+	if _, err := db.Exec("INSERT INTO question_posts (question_id, post_id) VALUES (?, ?)", questionID, postID); err != nil {
+		t.Fatal(err)
+	}
+	insertTestQuestionTranslation(t, db, int(questionID), "en", "q1 prompt", `{}`)
+
+	token := generateTestJWT(t, userID, "perfect@example.com")
+	post := func(path, body string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, path, bytes.NewBufferString(body))
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("POST %s status = %d, body = %s", path, rec.Code, rec.Body.String())
+		}
+		return rec
+	}
+
+	var start struct {
+		AttemptID string `json:"attemptId"`
+	}
+	startRec := post("/api/reading-lists/blockchain-101/modules/bitcoin-and-fundamentals/quiz/attempts", "")
+	if err := json.Unmarshal(startRec.Body.Bytes(), &start); err != nil {
+		t.Fatal(err)
+	}
+	post("/api/quiz-attempts/"+start.AttemptID+"/answers?lang=en", `{"questionId":"q1-uuid","response":{"selectedOptionIds":["b"]}}`)
+	completeRec := post("/api/quiz-attempts/"+start.AttemptID+"/complete", "")
+
+	var complete map[string]json.RawMessage
+	if err := json.Unmarshal(completeRec.Body.Bytes(), &complete); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(complete["score"]); got != "100" {
+		t.Fatalf("score = %s, want 100", got)
+	}
+	if got := string(complete["reviewPostPaths"]); got != "[]" {
+		t.Fatalf("reviewPostPaths = %s, want []", got)
+	}
+}
