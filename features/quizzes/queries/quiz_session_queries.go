@@ -358,7 +358,8 @@ func (q *RedisQuizSessionQueries) ReviewPostPaths(attemptUUID string) ([]string,
 	})
 
 	seen := map[string]bool{}
-	var paths []string
+	// Not a nil slice: it would reach clients as null instead of [].
+	paths := []string{}
 	for _, m := range missedList {
 		questionPaths, err := q.ReinforcementPostPaths(m.questionID)
 		if err != nil {
