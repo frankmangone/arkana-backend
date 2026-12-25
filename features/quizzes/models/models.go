@@ -31,6 +31,21 @@ type QuestionPublishResponse struct {
 	Published int `json:"published"`
 }
 
+// QuestionCleanupRequest carries the slug of every question that should
+// stay live. Without Apply, nothing changes: the response is a preview.
+type QuestionCleanupRequest struct {
+	Slugs []string `json:"slugs"`
+	Limit int      `json:"limit"`
+	Apply bool     `json:"apply"`
+}
+
+// QuestionCleanupResponse lists the live questions missing from the
+// request. Applied tells whether they were soft-deleted.
+type QuestionCleanupResponse struct {
+	Applied   bool     `json:"applied"`
+	Questions []string `json:"questions"`
+}
+
 type StartAttemptResponse struct {
 	AttemptID      string `json:"attemptId"`
 	TotalQuestions int    `json:"totalQuestions"`

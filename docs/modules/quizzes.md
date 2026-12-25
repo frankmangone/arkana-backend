@@ -20,6 +20,7 @@ directly rather than to reading-list items.
 | `type`       | TEXT      | `single_choice`, `multi_choice`, `matching`, `range`, `sequencing`, `bucket_sort`, `fill_blank`. No CHECK constraint — a new type needs no migration. |
 | `difficulty` | INTEGER   | Meaning defined by a shared backend/frontend constant (1=Easy, 2=Medium, 3=Hard). |
 | `answer_key` | TEXT      | JSON, language-agnostic, **never sent to the client**.               |
+| `deleted_at` | TIMESTAMP | Set by the cleanup endpoint. New attempts leave these questions out; publishing one again clears it. |
 
 `question_translations` — one row per `(question_id, lang)`: `prompt`
 (TEXT) and `content` (JSON, translatable display data; may carry an
@@ -99,8 +100,7 @@ Request:
 Response: `{"published": 1}`.
 
 Add/update only, upserted by `slug` — a question omitted from a later
-payload is never deleted (avoids orphaning an in-flight or historical
-attempt that already answered it). Every `post_paths` entry must already
+payload stays live until the cleanup endpoint below removes it. Every `post_paths` entry must already
 correspond to a published post, and every tag must already exist — the
 backend rejects the entire batch (400, naming what's missing) before
 writing anything if either check fails.
@@ -108,6 +108,27 @@ writing anything if either check fails.
 - `401` (generic message) on an invalid/missing signature or a timestamp more than 5 minutes old.
 - `400` if any question has an empty `slug`/`type`, or references an
   unknown post path or tag.
+
+## `POST /api/admin/questions/cleanup`
+
+Same headers as above. Soft-deletes every live question whose slug isn't
+in `slugs`, so the request must list **all** the questions to keep, from
+every reading list.
+
+Request:
+```json
+{ "slugs": ["pow-difficulty-basics"], "limit": 20, "apply": false }
+```
+
+Response: `{"applied": false, "questions": ["an-old-question"]}`.
+
+Without `apply`, it changes nothing, and `questions` is a preview.
+Attempts in progress still finish with the questions they started with,
+and reports are kept. `limit` is optional (20 by default).
+
+- `401` as above.
+- `400` if `slugs` is empty.
+- `409` if `apply` is set and more than `limit` questions would be deleted. None of them are.
 
 ## `POST /api/reading-lists/{listSlug}/modules/{moduleSlug}/quiz/attempts`
 

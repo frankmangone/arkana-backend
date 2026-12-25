@@ -13,6 +13,8 @@ type QuestionQueries interface {
 	UpsertTranslations(questionID int, translations map[string]models.QuestionTranslationPayload) error
 	RelinkTags(questionID int, slugs []string, tagIDs map[string]int) error
 	RelinkPosts(questionID int, paths []string, postIDs map[string]int) error
+	LiveSlugs() ([]string, error)
+	SoftDelete(slug string) error
 	WithTx(tx *sql.Tx) QuestionQueries
 }
 
@@ -30,7 +32,8 @@ func (q *SQLQuestionQueries) WithTx(tx *sql.Tx) QuestionQueries {
 
 // UpsertQuestion inserts or updates the questions row for one payload,
 // generating a fresh uuid only on first insert (an UPDATE via ON
-// CONFLICT never touches an existing uuid).
+// CONFLICT never touches an existing uuid). Publishing a soft-deleted
+// question brings it back.
 func (q *SQLQuestionQueries) UpsertQuestion(p models.QuestionPayload) (int, error) {
 	var existingID sql.NullInt64
 	if err := q.db.QueryRow("SELECT id FROM questions WHERE slug = ?", p.Slug).Scan(&existingID); err != nil && err != sql.ErrNoRows {
@@ -50,7 +53,7 @@ func (q *SQLQuestionQueries) UpsertQuestion(p models.QuestionPayload) (int, erro
 	}
 	if existingID.Valid {
 		if _, err := q.db.Exec(
-			`UPDATE questions SET type = ?, difficulty = ?, answer_key = ?, dynamic = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+			`UPDATE questions SET type = ?, difficulty = ?, answer_key = ?, dynamic = ?, deleted_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
 			p.Type, p.Difficulty, answerKey, dynamicSpec, existingID.Int64,
 		); err != nil {
 			return 0, err
@@ -117,4 +120,30 @@ func (q *SQLQuestionQueries) RelinkPosts(questionID int, paths []string, postIDs
 		}
 	}
 	return nil
+}
+
+// LiveSlugs returns the slug of every question that isn't soft-deleted.
+func (q *SQLQuestionQueries) LiveSlugs() ([]string, error) {
+	rows, err := q.db.Query("SELECT slug FROM questions WHERE deleted_at IS NULL ORDER BY slug")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var slugs []string
+	for rows.Next() {
+		var slug string
+		if err := rows.Scan(&slug); err != nil {
+			return nil, err
+		}
+		slugs = append(slugs, slug)
+	}
+	return slugs, rows.Err()
+}
+
+// SoftDelete takes a question out of future quizzes. Its row and links
+// stay, so attempts in progress and reports about it keep working.
+func (q *SQLQuestionQueries) SoftDelete(slug string) error {
+	_, err := q.db.Exec("UPDATE questions SET deleted_at = CURRENT_TIMESTAMP WHERE slug = ? AND deleted_at IS NULL", slug)
+	return err
 }

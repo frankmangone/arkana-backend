@@ -19,8 +19,7 @@ func NewAdminQuestionHandler(s *services.QuestionService) *AdminQuestionHandler 
 }
 
 // Publish handles POST /api/admin/questions - upserts a batch of
-// questions in one call. Add/update only, never deletes (see
-// QuestionService.Publish).
+// questions in one call. Add/update only: Cleanup is what removes them.
 func (h *AdminQuestionHandler) Publish(w http.ResponseWriter, r *http.Request) {
 	var req models.QuestionPublishRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -45,4 +44,27 @@ func (h *AdminQuestionHandler) Publish(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httputil.WriteJSON(w, http.StatusOK, models.QuestionPublishResponse{Published: n})
+}
+
+// Cleanup handles POST /api/admin/questions/cleanup - soft-deletes the
+// live questions that aren't in the request, or only lists them unless
+// it sets apply.
+func (h *AdminQuestionHandler) Cleanup(w http.ResponseWriter, r *http.Request) {
+	var req models.QuestionCleanupRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		httputil.WriteError(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+
+	removed, err := h.service.Cleanup(req.Slugs, req.Limit, req.Apply)
+	switch {
+	case errors.Is(err, services.ErrEmptyCleanup):
+		httputil.WriteError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, services.ErrCleanupLimit):
+		httputil.WriteError(w, http.StatusConflict, err.Error())
+	case err != nil:
+		httputil.WriteError(w, http.StatusInternalServerError, "failed to clean up questions")
+	default:
+		httputil.WriteJSON(w, http.StatusOK, models.QuestionCleanupResponse{Applied: req.Apply, Questions: removed})
+	}
 }

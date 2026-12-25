@@ -21,6 +21,7 @@ func RegisterRoutes(
 	sessionHandler := NewSessionHandler(sessions)
 
 	router.Handle("/api/admin/questions", adminAuth.RequireHMAC(http.HandlerFunc(adminHandler.Publish))).Methods("POST", "OPTIONS")
+	router.Handle("/api/admin/questions/cleanup", adminAuth.RequireHMAC(http.HandlerFunc(adminHandler.Cleanup))).Methods("POST", "OPTIONS")
 	router.Handle(
 		"/api/reading-lists/{listSlug}/modules/{moduleSlug}/quiz/attempts",
 		auth.RequireAuth(http.HandlerFunc(sessionHandler.StartAttempt)),

@@ -12,6 +12,12 @@ import (
 
 var ErrUnknownPosts = errors.New("unknown post path(s)")
 var ErrUnknownTags = errors.New("unknown tag(s)")
+var ErrEmptyCleanup = errors.New("the list of questions to keep is empty")
+var ErrCleanupLimit = errors.New("too many questions to delete")
+
+// defaultCleanupLimit is how many questions one cleanup can delete when
+// the request doesn't say.
+const defaultCleanupLimit = 20
 
 // knownQuestionTypes mirrors the set grade() (grading.go) actually
 // dispatches on - kept in sync with it so a type that would fail at
@@ -61,7 +67,7 @@ func NewQuestionService(db *sql.DB, posts PostChecker, tags TagChecker) *Questio
 // Publish upserts a batch of questions in one transaction, add/update
 // only (mirrors TagService.Sync) — there's no persisted "quiz" entity to
 // fully replace, so a question absent from a later payload is left
-// untouched, never deleted. All post paths and tags across the whole
+// untouched. Cleanup is what removes it. All post paths and tags across the whole
 // batch are validated before any write; one bad reference anywhere fails
 // the entire call.
 func (s *QuestionService) Publish(payloads []models.QuestionPayload) (int, error) {
@@ -126,6 +132,54 @@ func (s *QuestionService) Publish(payloads []models.QuestionPayload) (int, error
 		return 0, err
 	}
 	return len(payloads), nil
+}
+
+// Cleanup finds the live questions whose slug isn't in keep, and
+// soft-deletes them if apply is set. An empty keep, or more matches than
+// limit when applying, is an error: both are far more likely to be a
+// broken request than a real wish to empty the quizzes.
+func (s *QuestionService) Cleanup(keep []string, limit int, apply bool) ([]string, error) {
+	if len(keep) == 0 {
+		return nil, ErrEmptyCleanup
+	}
+	if limit <= 0 {
+		limit = defaultCleanupLimit
+	}
+	kept := make(map[string]bool, len(keep))
+	for _, slug := range keep {
+		kept[slug] = true
+	}
+
+	removed := []string{}
+	err := dbpkg.Transact(s.db, func(tx *sql.Tx) error {
+		qtx := s.queries.WithTx(tx)
+
+		live, err := qtx.LiveSlugs()
+		if err != nil {
+			return err
+		}
+		for _, slug := range live {
+			if !kept[slug] {
+				removed = append(removed, slug)
+			}
+		}
+		if !apply {
+			return nil
+		}
+		if len(removed) > limit {
+			return fmt.Errorf("%w: %d, and the limit is %d", ErrCleanupLimit, len(removed), limit)
+		}
+		for _, slug := range removed {
+			if err := qtx.SoftDelete(slug); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return removed, nil
 }
 
 // dedupe returns items with duplicates removed, preserving first-occurrence

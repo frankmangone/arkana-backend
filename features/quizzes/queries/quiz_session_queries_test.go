@@ -56,7 +56,8 @@ func setupTestDB(t *testing.T) *sql.DB {
 			type TEXT NOT NULL,
 			difficulty INTEGER NOT NULL,
 			answer_key TEXT NOT NULL,
-			dynamic TEXT
+			dynamic TEXT,
+			deleted_at TIMESTAMP
 		);
 		CREATE TABLE question_translations (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
