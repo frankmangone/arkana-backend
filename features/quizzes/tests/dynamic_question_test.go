@@ -181,6 +181,38 @@ func TestDynamicQuestionRepublishedDuringAttempt(t *testing.T) {
 	}
 }
 
+// Publishing only tries some combinations, so a broken one can slip
+// through. Here, every draw fails except the example.
+func TestDynamicQuestionThatCannotBeDrawn(t *testing.T) {
+	db := setupTestDB(t)
+	insertTestModule(t, db, "crypto", "basics", "start", dynamicPath)
+	insertTestPost(t, db, dynamicPath)
+	if err := publishDynamic(t, db, moduloQuestion); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE questions SET dynamic = ?`, `{
+		"params": {"a": {"min": 23, "max": 900000023, "step": 1}, "n": {"values": [7]}},
+		"computed": {"q": "floor(a / n)", "r": "1 / max(0, 24 - a) + 1"},
+		"example": {"a": 23, "n": 7, "q": 3, "r": 2}
+	}`); err != nil {
+		t.Fatal(err)
+	}
+
+	svc := services.NewQuizSessionService(db, setupTestRedis(t))
+	userID := insertTestUser(t, db, "learner@example.com")
+	attempt, _, err := svc.Start(userID, "crypto", "basics")
+	if err != nil {
+		t.Fatal(err)
+	}
+	question, _, _, _, err := svc.Next(userID, attempt, "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `What is $23 \bmod 7$?`; question.Prompt != want {
+		t.Fatalf("prompt = %q, want %q", question.Prompt, want)
+	}
+}
+
 func TestPublishRejectsBrokenDynamicQuestions(t *testing.T) {
 	replace := func(pairs ...string) string {
 		for i := 0; i < len(pairs); i += 2 {

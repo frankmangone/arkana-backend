@@ -23,14 +23,14 @@ const (
 	maxDecimals = 6
 	// maxParamCount bounds how many values a single param can take.
 	maxParamCount = 1_000_000_000
-	// checkLimit is how many combinations Check tries. Below it, every
-	// single one is tried.
-	checkLimit = 2000
+	// checkLimit is how many random combinations Check tries, to keep
+	// publishing fast. Questions with fewer combinations get all of them.
+	checkLimit = 200
 	// minAcceptance is the share of combinations that must satisfy the
 	// constraints, which makes running out of maxDraws practically
-	// impossible (0.9^300 is about 2e-14).
-	minAcceptance = 0.1
-	maxDraws      = 300
+	// impossible (0.95^1000 is about 5e-23).
+	minAcceptance = 0.05
+	maxDraws      = 1000
 )
 
 var ErrNoDraw = errors.New("no combination satisfied the constraints")
@@ -348,14 +348,20 @@ func (q *Question) Resolve(stored Values) Values {
 	return stored
 }
 
+// Example returns the author's own set of values, which is always valid.
+func (q *Question) Example() Values {
+	return q.example
+}
+
 // Names returns every param and computed name.
 func (q *Question) Names() []string {
 	return sortedKeys(q.example)
 }
 
-// Check runs fn over every combination of params, or over a large random
-// sample if there are too many, and fails if any formula or fn does. It
-// also fails if the constraints rule out nearly everything.
+// Check fuzzes the question: it runs fn over random combinations of params
+// (or over all of them, if there are few), and fails if any formula or fn
+// does. It also fails if the constraints rule out nearly everything. A
+// problem that only rare combinations cause can still go unnoticed.
 func (q *Question) Check(fn func(Values) error) error {
 	total := int64(1)
 	for _, p := range q.params {

@@ -172,8 +172,8 @@ func TestCheck(t *testing.T) {
 	ok := func(Values) error { return nil }
 
 	t.Run("finds the one combination that breaks a formula", func(t *testing.T) {
-		q := mustCompile(t, `{"params": {"a": {"min": 0, "max": 500, "step": 1}}, "computed": {"b": "10 / (a - 250) * 0"}, "example": {"a": 0, "b": 0}}`)
-		if err := q.Check(ok); err == nil || !strings.Contains(err.Error(), "with a = 250") {
+		q := mustCompile(t, `{"params": {"a": {"min": 0, "max": 150, "step": 1}}, "computed": {"b": "10 / (a - 75) * 0"}, "example": {"a": 0, "b": 0}}`)
+		if err := q.Check(ok); err == nil || !strings.Contains(err.Error(), "with a = 75") {
 			t.Fatalf("err = %v", err)
 		}
 	})

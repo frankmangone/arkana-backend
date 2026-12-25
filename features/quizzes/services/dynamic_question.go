@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"slices"
 )
 
@@ -13,8 +14,8 @@ import (
 // or that some of the numbers they allow would give a broken question.
 var ErrInvalidDynamicQuestion = errors.New("invalid dynamic question")
 
-// checkDynamicQuestion tries out a dynamic question at publish time, so
-// that a combination of numbers that breaks it never reaches a reader.
+// checkDynamicQuestion fuzzes a dynamic question at publish time, to catch
+// numbers that would break it before they reach a reader.
 func checkDynamicQuestion(p models.QuestionPayload) error {
 	if p.Spec.IsZero() {
 		return nil
@@ -152,7 +153,9 @@ func compileStored(stored string) (*dynamic.Question, error) {
 }
 
 // drawValues picks the numbers of every dynamic question in an attempt,
-// keyed by question id.
+// keyed by question id. Publishing only tries some combinations, so if a
+// draw fails, the question uses its example: one bad question must never
+// stop the whole quiz from starting.
 func drawValues(questions []models.Question) (map[int]dynamic.Values, error) {
 	var drawn map[int]dynamic.Values
 	for _, q := range questions {
@@ -165,7 +168,8 @@ func drawValues(questions []models.Question) (map[int]dynamic.Values, error) {
 		}
 		values, err := question.Draw()
 		if err != nil {
-			return nil, err
+			log.Printf("quizzes: drawing values for question %d, using its example: %v", q.ID, err)
+			values = question.Example()
 		}
 		if drawn == nil {
 			drawn = map[int]dynamic.Values{}
