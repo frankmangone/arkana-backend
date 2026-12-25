@@ -45,7 +45,7 @@ func checkDynamicQuestion(p models.QuestionPayload) error {
 			if err != nil {
 				return err
 			}
-			if err := checkRendered(p.Type, content, answerKey); err != nil {
+			if err := checkRendered(content); err != nil {
 				return fmt.Errorf("%s: %w", lang, err)
 			}
 		}
@@ -90,22 +90,15 @@ type renderedLabel struct {
 	Label string `json:"label"`
 }
 
-// checkRendered looks for problems that only some numbers cause: two
-// options that end up being the same, or a slider that can't reach the
-// answer.
-func checkRendered(qType string, content, answerKey json.RawMessage) error {
+// checkRendered looks for a problem that only some numbers cause: two
+// options that end up being the same.
+func checkRendered(content json.RawMessage) error {
 	var parsed struct {
 		Options []renderedLabel `json:"options"`
 		Left    []renderedLabel `json:"left"`
 		Right   []renderedLabel `json:"right"`
 		Items   []renderedLabel `json:"items"`
 		Steps   []renderedLabel `json:"steps"`
-		Ranges  []struct {
-			ID    string  `json:"id"`
-			Min   float64 `json:"min"`
-			Max   float64 `json:"max"`
-			Input string  `json:"input"`
-		} `json:"ranges"`
 	}
 	if err := json.Unmarshal(content, &parsed); err != nil {
 		return err
@@ -117,23 +110,6 @@ func checkRendered(qType string, content, answerKey json.RawMessage) error {
 				return fmt.Errorf("%q appears twice", item.Label)
 			}
 			seen[item.Label] = true
-		}
-	}
-
-	if qType != "range" {
-		return nil
-	}
-	var key rangeKey
-	if err := json.Unmarshal(answerKey, &key); err != nil {
-		return err
-	}
-	for _, r := range parsed.Ranges {
-		want, ok := key.CorrectValues[r.ID]
-		if !ok || r.Input == "number" {
-			continue
-		}
-		if want.Value < r.Min || want.Value > r.Max {
-			return fmt.Errorf("the slider for %s goes from %v to %v, but the answer is %v", r.ID, r.Min, r.Max, want.Value)
 		}
 	}
 	return nil

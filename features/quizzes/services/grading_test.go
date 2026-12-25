@@ -18,6 +18,7 @@ func TestGrade(t *testing.T) {
 		{"matching", `{"correctAssignments":{"1":"a"}}`, `{"assignments":{"1":"a"}}`, true},
 		{"bucket_sort", `{"correctAssignments":{"1":"a"}}`, `{"assignments":{"1":"a"}}`, true},
 		{"range", `{"correctValues":{"1":{"value":10,"tolerance":1}}}`, `{"values":{"1":10}}`, true},
+		{"input", `{"correctValues":{"1":{"value":10,"tolerance":1}}}`, `{"values":{"1":10}}`, true},
 		{"sequencing", `{"correctOrder":["a","b"]}`, `{"order":["a","b"]}`, true},
 		{"fill_blank", `{"correctWords":{"1":"cat"}}`, `{"filled":{"1":"cat"}}`, true},
 	}

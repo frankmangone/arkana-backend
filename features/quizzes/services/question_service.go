@@ -21,7 +21,8 @@ var knownQuestionTypes = map[string]bool{
 	"single_choice": true,
 	"multi_choice":  true,
 	"matching":      true,
-	"range":         true,
+	"input":         true,
+	"range":         true, // old name of input
 	"sequencing":    true,
 	"bucket_sort":   true,
 	"fill_blank":    true,

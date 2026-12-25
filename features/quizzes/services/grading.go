@@ -27,7 +27,7 @@ func grade(qType string, answerKey, response json.RawMessage) (correct bool, rev
 		return gradeChoice(answerKey, response)
 	case "matching", "bucket_sort":
 		return gradeAssignments(answerKey, response)
-	case "range":
+	case "input", "range":
 		return gradeRange(answerKey, response)
 	case "sequencing":
 		return gradeSequencing(answerKey, response)
@@ -128,7 +128,8 @@ type rangeResponse struct {
 	Values map[string]float64 `json:"values"`
 }
 
-// gradeRange grades range questions: each submitted numeric value must fall
+// gradeRange grades input questions (range is their old name, from when
+// some were answered with a slider): each submitted numeric value must fall
 // within its answer key's tolerance of the expected value (missing an id
 // from the response fails that value), and every id in the key must be
 // satisfied for the question to count as correct. Returns whether it's
