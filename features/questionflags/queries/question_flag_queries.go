@@ -10,9 +10,9 @@ type QuestionFlagQueries interface {
 	// Returns sql.ErrNoRows if no question has that uuid.
 	ResolveQuestionID(uuid string) (int, error)
 	// Upsert records a flag from userID on questionID, or overwrites the
-	// reason (and bumps created_at) if that user already flagged this
+	// reason and prompt (and bumps created_at) if that user already flagged this
 	// question - one flag per user per question, not one per submission.
-	Upsert(questionID, userID int, reason string) (*models.QuestionFlag, error)
+	Upsert(questionID, userID int, reason, prompt string) (*models.QuestionFlag, error)
 	// List returns every flag, newest first, joined with enough question/
 	// user context to act on without a second lookup.
 	List() ([]models.QuestionFlag, error)
@@ -37,20 +37,20 @@ func (q *SQLQuestionFlagQueries) ResolveQuestionID(uuid string) (int, error) {
 	return id, err
 }
 
-func (q *SQLQuestionFlagQueries) Upsert(questionID, userID int, reason string) (*models.QuestionFlag, error) {
+func (q *SQLQuestionFlagQueries) Upsert(questionID, userID int, reason, prompt string) (*models.QuestionFlag, error) {
 	if _, err := q.db.Exec(
-		`INSERT INTO question_flags (question_id, user_id, reason) VALUES (?, ?, ?)
-		 ON CONFLICT(question_id, user_id) DO UPDATE SET reason = excluded.reason, created_at = CURRENT_TIMESTAMP`,
-		questionID, userID, reason,
+		`INSERT INTO question_flags (question_id, user_id, reason, prompt) VALUES (?, ?, ?, NULLIF(?, ''))
+		 ON CONFLICT(question_id, user_id) DO UPDATE SET reason = excluded.reason, prompt = excluded.prompt, created_at = CURRENT_TIMESTAMP`,
+		questionID, userID, reason, prompt,
 	); err != nil {
 		return nil, err
 	}
 
 	var f models.QuestionFlag
 	err := q.db.QueryRow(
-		`SELECT id, question_id, user_id, reason, created_at FROM question_flags WHERE question_id = ? AND user_id = ?`,
+		`SELECT id, question_id, user_id, reason, COALESCE(prompt, ''), created_at FROM question_flags WHERE question_id = ? AND user_id = ?`,
 		questionID, userID,
-	).Scan(&f.ID, &f.QuestionID, &f.UserID, &f.Reason, &f.CreatedAt)
+	).Scan(&f.ID, &f.QuestionID, &f.UserID, &f.Reason, &f.Prompt, &f.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -59,7 +59,7 @@ func (q *SQLQuestionFlagQueries) Upsert(questionID, userID int, reason string) (
 
 func (q *SQLQuestionFlagQueries) List() ([]models.QuestionFlag, error) {
 	rows, err := q.db.Query(
-		`SELECT qf.id, qf.question_id, q.uuid, q.slug, qf.user_id, u.email, qf.reason, qf.created_at
+		`SELECT qf.id, qf.question_id, q.uuid, q.slug, qf.user_id, u.email, qf.reason, COALESCE(qf.prompt, ''), qf.created_at
 		 FROM question_flags qf
 		 JOIN questions q ON q.id = qf.question_id
 		 JOIN users u ON u.id = qf.user_id
@@ -74,7 +74,7 @@ func (q *SQLQuestionFlagQueries) List() ([]models.QuestionFlag, error) {
 	for rows.Next() {
 		var f models.QuestionFlag
 		if err := rows.Scan(
-			&f.ID, &f.QuestionID, &f.QuestionUUID, &f.QuestionSlug, &f.UserID, &f.UserEmail, &f.Reason, &f.CreatedAt,
+			&f.ID, &f.QuestionID, &f.QuestionUUID, &f.QuestionSlug, &f.UserID, &f.UserEmail, &f.Reason, &f.Prompt, &f.CreatedAt,
 		); err != nil {
 			return nil, err
 		}

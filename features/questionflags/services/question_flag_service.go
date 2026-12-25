@@ -11,6 +11,10 @@ import (
 // MaxFlagReasonLength is the maximum allowed length for a flag's reason.
 const MaxFlagReasonLength = 1000
 
+// MaxFlagPromptLength is where a flag's prompt gets cut off. It's context
+// the site attaches on its own, so a long one never blocks the report.
+const MaxFlagPromptLength = 5000
+
 var (
 	ErrQuestionNotFound = errors.New("question not found")
 	ErrReasonTooLong    = errors.New("reason exceeds maximum length")
@@ -27,8 +31,9 @@ func NewQuestionFlagService(db *sql.DB) *QuestionFlagService {
 
 // Create records userID's feedback on the question identified by
 // questionUUID. A second flag from the same user on the same question
-// overwrites the first rather than creating a duplicate.
-func (s *QuestionFlagService) Create(questionUUID string, userID int, reason string) (*models.QuestionFlag, error) {
+// overwrites the first rather than creating a duplicate. prompt is the
+// question's text as the user saw it, or empty if it wasn't sent.
+func (s *QuestionFlagService) Create(questionUUID string, userID int, reason, prompt string) (*models.QuestionFlag, error) {
 	if len(reason) > MaxFlagReasonLength {
 		return nil, ErrReasonTooLong
 	}
@@ -41,7 +46,10 @@ func (s *QuestionFlagService) Create(questionUUID string, userID int, reason str
 		return nil, err
 	}
 
-	return s.queries.Upsert(questionID, userID, reason)
+	if runes := []rune(prompt); len(runes) > MaxFlagPromptLength {
+		prompt = string(runes[:MaxFlagPromptLength])
+	}
+	return s.queries.Upsert(questionID, userID, reason, prompt)
 }
 
 // List returns every flag, newest first.

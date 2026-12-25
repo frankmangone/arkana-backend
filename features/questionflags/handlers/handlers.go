@@ -45,6 +45,7 @@ func (h *QuestionFlagHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 	var payload struct {
 		Reason string `json:"reason" validate:"required"`
+		Prompt string `json:"prompt"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 		httputil.WriteError(w, http.StatusBadRequest, "invalid payload")
@@ -55,7 +56,7 @@ func (h *QuestionFlagHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	flag, err := h.service.Create(questionUUID, userID, payload.Reason)
+	flag, err := h.service.Create(questionUUID, userID, payload.Reason, payload.Prompt)
 	if err != nil {
 		if errors.Is(err, services.ErrQuestionNotFound) {
 			httputil.WriteError(w, http.StatusNotFound, "question not found")

@@ -52,6 +52,7 @@ func setupTestDB(t *testing.T) *sql.DB {
 			question_id INTEGER NOT NULL REFERENCES questions(id),
 			user_id     INTEGER NOT NULL REFERENCES users(id),
 			reason      TEXT NOT NULL,
+			prompt      TEXT,
 			created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 			UNIQUE (question_id, user_id)
 		);
