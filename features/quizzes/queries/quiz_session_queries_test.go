@@ -55,7 +55,8 @@ func setupTestDB(t *testing.T) *sql.DB {
 			slug TEXT UNIQUE NOT NULL,
 			type TEXT NOT NULL,
 			difficulty INTEGER NOT NULL,
-			answer_key TEXT NOT NULL
+			answer_key TEXT NOT NULL,
+			dynamic TEXT
 		);
 		CREATE TABLE question_translations (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -181,7 +182,7 @@ func TestRedisQuizSessionQueriesAttemptLifecycle(t *testing.T) {
 		redisClient := setupTestRedis(t)
 		q := NewRedisQuizSessionQueries(db, redisClient)
 
-		if err := q.CreateAttempt("attempt-1", 42, 7, []int{101, 102}); err != nil {
+		if err := q.CreateAttempt("attempt-1", 42, 7, []int{101, 102}, nil); err != nil {
 			t.Fatal(err)
 		}
 
@@ -237,7 +238,7 @@ func TestRedisQuizSessionQueriesAttemptLifecycle(t *testing.T) {
 		redisClient := setupTestRedis(t)
 		q := NewRedisQuizSessionQueries(db, redisClient)
 
-		if err := q.CreateAttempt("attempt-1", 42, 7, []int{101}); err != nil {
+		if err := q.CreateAttempt("attempt-1", 42, 7, []int{101}, nil); err != nil {
 			t.Fatal(err)
 		}
 		// Simulate the blob expiring slightly before the index key.
@@ -268,7 +269,7 @@ func TestRedisQuizSessionQueriesAttemptLifecycle(t *testing.T) {
 		q := NewRedisQuizSessionQueries(db, redisClient)
 		ctx := context.Background()
 
-		if err := q.CreateAttempt("attempt-1", 42, 7, []int{101}); err != nil {
+		if err := q.CreateAttempt("attempt-1", 42, 7, []int{101}, nil); err != nil {
 			t.Fatal(err)
 		}
 		// Shrink the index key's TTL well below attemptTTL, simulating time
@@ -297,7 +298,7 @@ func TestRedisQuizSessionQueriesAttemptLifecycle(t *testing.T) {
 		q := NewRedisQuizSessionQueries(db, redisClient)
 		ctx := context.Background()
 
-		if err := q.CreateAttempt("attempt-1", 42, 7, []int{101}); err != nil {
+		if err := q.CreateAttempt("attempt-1", 42, 7, []int{101}, nil); err != nil {
 			t.Fatal(err)
 		}
 		shrunk := 5 * time.Second
@@ -335,7 +336,7 @@ func TestRedisQuizSessionQueriesProgress(t *testing.T) {
 		redisClient := setupTestRedis(t)
 		q := NewRedisQuizSessionQueries(db, redisClient)
 
-		if err := q.CreateAttempt("attempt-1", 42, 7, []int{101, 102}); err != nil {
+		if err := q.CreateAttempt("attempt-1", 42, 7, []int{101, 102}, nil); err != nil {
 			t.Fatal(err)
 		}
 
@@ -360,7 +361,7 @@ func TestRedisQuizSessionQueriesProgress(t *testing.T) {
 		db := setupTestDB(t)
 		redisClient := setupTestRedis(t)
 		q := NewRedisQuizSessionQueries(db, redisClient)
-		if err := q.CreateAttempt("attempt-1", 42, 7, []int{101, 102}); err != nil {
+		if err := q.CreateAttempt("attempt-1", 42, 7, []int{101, 102}, nil); err != nil {
 			t.Fatal(err)
 		}
 
@@ -377,7 +378,7 @@ func TestRedisQuizSessionQueriesProgress(t *testing.T) {
 		db := setupTestDB(t)
 		redisClient := setupTestRedis(t)
 		q := NewRedisQuizSessionQueries(db, redisClient)
-		if err := q.CreateAttempt("attempt-1", 42, 7, []int{101}); err != nil {
+		if err := q.CreateAttempt("attempt-1", 42, 7, []int{101}, nil); err != nil {
 			t.Fatal(err)
 		}
 
@@ -393,7 +394,7 @@ func TestRedisQuizSessionQueriesProgress(t *testing.T) {
 		postID := seedPost(t, db, "list-1/item-1")
 		questionID := seedQuestion(t, db, "q1", postID)
 		q := NewRedisQuizSessionQueries(db, redisClient)
-		if err := q.CreateAttempt("attempt-1", 42, 7, []int{questionID}); err != nil {
+		if err := q.CreateAttempt("attempt-1", 42, 7, []int{questionID}, nil); err != nil {
 			t.Fatal(err)
 		}
 
@@ -419,7 +420,7 @@ func TestRedisQuizSessionQueriesProgress(t *testing.T) {
 		db := setupTestDB(t)
 		redisClient := setupTestRedis(t)
 		q := NewRedisQuizSessionQueries(db, redisClient)
-		if err := q.CreateAttempt("attempt-1", 42, 7, []int{101}); err != nil {
+		if err := q.CreateAttempt("attempt-1", 42, 7, []int{101}, nil); err != nil {
 			t.Fatal(err)
 		}
 
@@ -448,7 +449,7 @@ func TestRedisQuizSessionQueriesAnswerAndComplete(t *testing.T) {
 		db := setupTestDB(t)
 		redisClient := setupTestRedis(t)
 		q := NewRedisQuizSessionQueries(db, redisClient)
-		if err := q.CreateAttempt("attempt-1", 42, 7, []int{101, 102}); err != nil {
+		if err := q.CreateAttempt("attempt-1", 42, 7, []int{101, 102}, nil); err != nil {
 			t.Fatal(err)
 		}
 
@@ -482,7 +483,7 @@ func TestRedisQuizSessionQueriesAnswerAndComplete(t *testing.T) {
 		q := NewRedisQuizSessionQueries(db, redisClient)
 		ctx := context.Background()
 
-		if err := q.CreateAttempt("attempt-1", 42, 7, []int{101}); err != nil {
+		if err := q.CreateAttempt("attempt-1", 42, 7, []int{101}, nil); err != nil {
 			t.Fatal(err)
 		}
 		// Shrink the index key's TTL well below attemptTTL, simulating time
@@ -509,7 +510,7 @@ func TestRedisQuizSessionQueriesAnswerAndComplete(t *testing.T) {
 		db := setupTestDB(t)
 		redisClient := setupTestRedis(t)
 		q := NewRedisQuizSessionQueries(db, redisClient)
-		if err := q.CreateAttempt("attempt-1", 42, 7, []int{101}); err != nil {
+		if err := q.CreateAttempt("attempt-1", 42, 7, []int{101}, nil); err != nil {
 			t.Fatal(err)
 		}
 
@@ -530,7 +531,7 @@ func TestRedisQuizSessionQueriesAnswerAndComplete(t *testing.T) {
 		db := setupTestDB(t)
 		redisClient := setupTestRedis(t)
 		q := NewRedisQuizSessionQueries(db, redisClient)
-		if err := q.CreateAttempt("attempt-1", 42, 7, []int{101}); err != nil {
+		if err := q.CreateAttempt("attempt-1", 42, 7, []int{101}, nil); err != nil {
 			t.Fatal(err)
 		}
 
@@ -557,7 +558,7 @@ func TestRedisQuizSessionQueriesAnswerAndComplete(t *testing.T) {
 		q := NewRedisQuizSessionQueries(db, redisClient)
 		ctx := context.Background()
 
-		if err := q.CreateAttempt("attempt-1", 42, 7, []int{101}); err != nil {
+		if err := q.CreateAttempt("attempt-1", 42, 7, []int{101}, nil); err != nil {
 			t.Fatal(err)
 		}
 		if err := q.MarkAttemptCompleted("attempt-1", 100, true); err != nil {
@@ -590,7 +591,7 @@ func TestRedisQuizSessionQueriesAnswerAndComplete(t *testing.T) {
 		}
 
 		qr := NewRedisQuizSessionQueries(db, redisClient)
-		if err := qr.CreateAttempt("attempt-1", 42, 7, []int{q1, q2}); err != nil {
+		if err := qr.CreateAttempt("attempt-1", 42, 7, []int{q1, q2}, nil); err != nil {
 			t.Fatal(err)
 		}
 		if err := qr.RecordAnswer("attempt-1", q1, "null", false, false); err != nil {
@@ -616,7 +617,7 @@ func TestRedisQuizSessionQueriesAnswerAndComplete(t *testing.T) {
 		questionID := seedQuestion(t, db, "q1", postID)
 
 		qr := NewRedisQuizSessionQueries(db, redisClient)
-		if err := qr.CreateAttempt("attempt-1", 42, 7, []int{questionID}); err != nil {
+		if err := qr.CreateAttempt("attempt-1", 42, 7, []int{questionID}, nil); err != nil {
 			t.Fatal(err)
 		}
 		if err := qr.RecordAnswer("attempt-1", questionID, `{"selectedOptionIds":["b"]}`, true, false); err != nil {

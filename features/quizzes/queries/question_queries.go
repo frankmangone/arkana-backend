@@ -5,6 +5,7 @@ import (
 	dbpkg "arkana/shared/db"
 	"arkana/shared/idgen"
 	"database/sql"
+	"encoding/json"
 )
 
 type QuestionQueries interface {
@@ -37,10 +38,20 @@ func (q *SQLQuestionQueries) UpsertQuestion(p models.QuestionPayload) (int, erro
 	}
 
 	answerKey := string(p.AnswerKey)
+	// NULL for static questions, which also clears the rules of a question
+	// that stops being dynamic.
+	var dynamicSpec sql.NullString
+	if !p.Spec.IsZero() {
+		encoded, err := json.Marshal(p.Spec)
+		if err != nil {
+			return 0, err
+		}
+		dynamicSpec = sql.NullString{String: string(encoded), Valid: true}
+	}
 	if existingID.Valid {
 		if _, err := q.db.Exec(
-			`UPDATE questions SET type = ?, difficulty = ?, answer_key = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
-			p.Type, p.Difficulty, answerKey, existingID.Int64,
+			`UPDATE questions SET type = ?, difficulty = ?, answer_key = ?, dynamic = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+			p.Type, p.Difficulty, answerKey, dynamicSpec, existingID.Int64,
 		); err != nil {
 			return 0, err
 		}
@@ -52,8 +63,8 @@ func (q *SQLQuestionQueries) UpsertQuestion(p models.QuestionPayload) (int, erro
 		return 0, err
 	}
 	result, err := q.db.Exec(
-		`INSERT INTO questions (uuid, slug, type, difficulty, answer_key) VALUES (?, ?, ?, ?, ?)`,
-		uuid, p.Slug, p.Type, p.Difficulty, answerKey,
+		`INSERT INTO questions (uuid, slug, type, difficulty, answer_key, dynamic) VALUES (?, ?, ?, ?, ?, ?)`,
+		uuid, p.Slug, p.Type, p.Difficulty, answerKey, dynamicSpec,
 	)
 	if err != nil {
 		return 0, err

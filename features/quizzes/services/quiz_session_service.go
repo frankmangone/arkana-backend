@@ -9,6 +9,7 @@
 package services
 
 import (
+	"arkana/features/quizzes/dynamic"
 	"arkana/features/quizzes/models"
 	"arkana/features/quizzes/queries"
 	"arkana/shared/idgen"
@@ -126,7 +127,11 @@ func (s *QuizSessionService) Start(userID int, listSlug, moduleSlug string) (att
 	for i, q := range chosen {
 		questionOrder[i] = q.ID
 	}
-	if err := s.queries.CreateAttempt(uuid, moduleID, userID, questionOrder); err != nil {
+	drawn, err := drawValues(chosen)
+	if err != nil {
+		return "", 0, err
+	}
+	if err := s.queries.CreateAttempt(uuid, moduleID, userID, questionOrder, drawn); err != nil {
 		return "", 0, err
 	}
 	return uuid, len(chosen), nil
@@ -230,26 +235,34 @@ func (s *QuizSessionService) Next(userID int, attemptUUID, lang string) (questio
 		return nil, 0, 0, false, err
 	}
 
-	q, err := s.loadQuestionDelivery(questionID, lang)
+	q, err := s.loadQuestionDelivery(attempt.UUID, questionID, lang)
 	if err != nil {
 		return nil, 0, 0, false, err
 	}
 	return q, answered, total, false, nil
 }
 
-// loadQuestionDelivery loads questionID's translated content for lang and
-// strips its explanation field (via stripExplanation) before returning it
+// loadQuestionDelivery loads questionID's translated content for lang,
+// fills in the attempt's numbers if the question is dynamic, and strips its explanation field (via stripExplanation) before returning it
 // as the correctness-stripped QuestionDelivery shape Next() serves.
-func (s *QuizSessionService) loadQuestionDelivery(questionID int, lang string) (*QuestionDelivery, error) {
+func (s *QuizSessionService) loadQuestionDelivery(attemptUUID string, questionID int, lang string) (*QuestionDelivery, error) {
 	uuid, qType, prompt, content, difficulty, err := s.queries.LoadQuestionDelivery(questionID, lang)
 	if err != nil {
 		return nil, err
 	}
-	stripped, err := stripExplanation([]byte(content))
+	values, err := s.attemptValues(attemptUUID, questionID)
 	if err != nil {
 		return nil, err
 	}
-	return &QuestionDelivery{UUID: uuid, Type: qType, Difficulty: difficulty, Prompt: prompt, Content: stripped}, nil
+	rendered, err := renderJSON(content, values)
+	if err != nil {
+		return nil, err
+	}
+	stripped, err := stripExplanation(rendered)
+	if err != nil {
+		return nil, err
+	}
+	return &QuestionDelivery{UUID: uuid, Type: qType, Difficulty: difficulty, Prompt: dynamic.RenderText(prompt, values), Content: stripped}, nil
 }
 
 // stripExplanation removes the top-level "explanation" key (if present)
@@ -317,6 +330,14 @@ func (s *QuizSessionService) Answer(userID int, attemptUUID, questionUUID string
 	if questionUUIDAtPosition != questionUUID {
 		return nil, ErrWrongQuestion
 	}
+	values, err := s.attemptValues(attempt.UUID, questionID)
+	if err != nil {
+		return nil, err
+	}
+	renderedKey, err := renderJSON(answerKey, values)
+	if err != nil {
+		return nil, err
+	}
 
 	var correct bool
 	var reveal json.RawMessage
@@ -327,13 +348,13 @@ func (s *QuizSessionService) Answer(userID int, attemptUUID, questionUUID string
 		// response still produces the right "what was correct" payload;
 		// correctness is forced to false regardless, since a skip never
 		// counts as correct.
-		_, reveal, err = grade(qType, json.RawMessage(answerKey), json.RawMessage(`{}`))
+		_, reveal, err = grade(qType, renderedKey, json.RawMessage(`{}`))
 		if err != nil {
 			return nil, err
 		}
 		correct = false
 	} else {
-		correct, reveal, err = grade(qType, json.RawMessage(answerKey), response)
+		correct, reveal, err = grade(qType, renderedKey, response)
 		if err != nil {
 			return nil, err
 		}
@@ -346,7 +367,7 @@ func (s *QuizSessionService) Answer(userID int, attemptUUID, questionUUID string
 	result := &AnswerResult{Correct: correct, Skipped: skipped, AttemptDone: answered+1 >= total}
 	if !correct {
 		result.CorrectReveal = reveal
-		explanation, postPaths, err := s.reinforcement(questionID, lang)
+		explanation, postPaths, err := s.reinforcement(questionID, lang, values)
 		if err != nil {
 			return nil, err
 		}
@@ -359,8 +380,8 @@ func (s *QuizSessionService) Answer(userID int, attemptUUID, questionUUID string
 // reinforcement loads the optional explanation string embedded in this
 // question's translated content, plus every post linked via
 // question_posts (no "primary" post - reinforcement surfaces all of
-// them).
-func (s *QuizSessionService) reinforcement(questionID int, lang string) (explanation *string, postPaths []string, err error) {
+// them). values fills in the explanation of a dynamic question.
+func (s *QuizSessionService) reinforcement(questionID int, lang string, values dynamic.Values) (explanation *string, postPaths []string, err error) {
 	content, err := s.queries.ReinforcementContent(questionID, lang)
 	if err != nil {
 		return nil, nil, err
@@ -375,6 +396,10 @@ func (s *QuizSessionService) reinforcement(questionID int, lang string) (explana
 	postPaths, err = s.queries.ReinforcementPostPaths(questionID)
 	if err != nil {
 		return nil, nil, err
+	}
+	if parsed.Explanation != nil {
+		rendered := dynamic.RenderText(*parsed.Explanation, values)
+		parsed.Explanation = &rendered
 	}
 	return parsed.Explanation, postPaths, nil
 }

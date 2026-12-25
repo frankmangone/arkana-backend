@@ -33,7 +33,7 @@ func TestCreateFlagHandler(t *testing.T) {
 	insertTestQuestion(t, db, "question-uuid-1", "question-slug-1")
 
 	t.Run("creates a flag", func(t *testing.T) {
-		body, _ := json.Marshal(map[string]string{"reason": "The answer key looks wrong"})
+		body, _ := json.Marshal(map[string]string{"reason": "The answer key looks wrong", "prompt": "What is $23 \\bmod 7$?"})
 		req := httptest.NewRequest("POST", "/api/questions/question-uuid-1/flags", bytes.NewReader(body))
 		req.Header.Set("Authorization", "Bearer "+token)
 		rec := httptest.NewRecorder()
@@ -47,6 +47,9 @@ func TestCreateFlagHandler(t *testing.T) {
 		json.NewDecoder(rec.Body).Decode(&flag)
 		if flag.Reason != "The answer key looks wrong" {
 			t.Errorf("reason = %q, want %q", flag.Reason, "The answer key looks wrong")
+		}
+		if want := "What is $23 \\bmod 7$?"; flag.Prompt != want {
+			t.Errorf("prompt = %q, want %q", flag.Prompt, want)
 		}
 		if flag.UserID != userID {
 			t.Errorf("user_id = %d, want %d", flag.UserID, userID)
