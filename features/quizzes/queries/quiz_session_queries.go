@@ -414,7 +414,7 @@ func (q *RedisQuizSessionQueries) ResolveModuleID(listSlug, moduleSlug string) (
 
 // QuestionPool assembles every question linked (via question_posts) to a
 // post referenced by any item in this module - the "quiz" for a module is
-// this query, not a stored entity.
+// this query, not a stored entity. Soft-deleted questions are left out.
 func (q *RedisQuizSessionQueries) QuestionPool(moduleID int) ([]models.Question, error) {
 	rows, err := q.db.Query(`
 		SELECT DISTINCT q.id, q.uuid, q.type, q.difficulty, q.answer_key, COALESCE(q.dynamic, '')
@@ -422,7 +422,7 @@ func (q *RedisQuizSessionQueries) QuestionPool(moduleID int) ([]models.Question,
 		JOIN question_posts qp ON qp.question_id = q.id
 		JOIN posts p ON p.id = qp.post_id
 		JOIN reading_list_items rli ON rli.post_path = p.path_identifier
-		WHERE rli.module_id = ?
+		WHERE rli.module_id = ? AND q.deleted_at IS NULL
 	`, moduleID)
 	if err != nil {
 		return nil, err

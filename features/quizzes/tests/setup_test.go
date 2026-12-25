@@ -75,6 +75,7 @@ func setupTestDB(t *testing.T) *sql.DB {
 			difficulty INTEGER NOT NULL,
 			answer_key TEXT NOT NULL,
 			dynamic TEXT,
+			deleted_at TIMESTAMP,
 			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 			updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 		);
