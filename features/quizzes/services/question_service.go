@@ -76,6 +76,11 @@ func (s *QuestionService) Publish(payloads []models.QuestionPayload) (int, error
 	if len(unknownTypes) > 0 {
 		return 0, fmt.Errorf("%w: %s", ErrUnknownQuestionType, strings.Join(dedupe(unknownTypes), ", "))
 	}
+	for _, p := range payloads {
+		if err := checkDynamicQuestion(p); err != nil {
+			return 0, err
+		}
+	}
 	if missing, err := s.posts.MissingPaths(dedupe(allPaths)); err != nil {
 		return 0, err
 	} else if len(missing) > 0 {

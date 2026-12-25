@@ -1,6 +1,9 @@
 package models
 
-import "encoding/json"
+import (
+	"arkana/features/quizzes/dynamic"
+	"encoding/json"
+)
 
 type QuestionTranslationPayload struct {
 	Prompt  string          `json:"prompt"`
@@ -15,6 +18,9 @@ type QuestionPayload struct {
 	Tags         []string                              `json:"tags"`
 	AnswerKey    json.RawMessage                       `json:"answer_key"`
 	Translations map[string]QuestionTranslationPayload `json:"translations"`
+	// Spec makes the question a dynamic one: its numbers are drawn for
+	// every attempt. Empty for static questions.
+	dynamic.Spec
 }
 
 type QuestionPublishRequest struct {
@@ -84,6 +90,7 @@ type Question struct {
 	Type       string
 	Difficulty int
 	AnswerKey  json.RawMessage
+	Dynamic    string // questions.dynamic, empty for static questions
 }
 
 type AnsweredQuestion struct {

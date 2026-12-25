@@ -9,6 +9,7 @@ import (
 	"sort"
 	"time"
 
+	"arkana/features/quizzes/dynamic"
 	"arkana/features/quizzes/models"
 	dbpkg "arkana/shared/db"
 
@@ -33,12 +34,14 @@ type QuizSessionQueries interface {
 	LoadQuestionDelivery(questionID int, lang string) (uuid, qType, prompt, content string, difficulty int, err error)
 	ReinforcementContent(questionID int, lang string) (string, error)
 	ReinforcementPostPaths(questionID int) ([]string, error)
+	QuestionDynamic(questionID int) (string, error)
 
 	// Attempt/session state - Redis-backed, keyed by attempt uuid (Redis
 	// has no autoincrement id, and the uuid was already the only
 	// identifier ever exposed publicly).
 	FindActiveAttemptUUID(userID, moduleID int) (string, error)
-	CreateAttempt(uuid string, moduleID, userID int, questionOrder []int) error
+	CreateAttempt(uuid string, moduleID, userID int, questionOrder []int, drawn map[int]dynamic.Values) error
+	DrawnValues(attemptUUID string, questionID int) (dynamic.Values, error)
 	GetAttemptMeta(attemptUUID string) (ownerID int, completedAt *time.Time, err error)
 	TotalQuestions(attemptUUID string) (int, error)
 	AnsweredCount(attemptUUID string) (int, error)
@@ -93,6 +96,10 @@ type redisAttempt struct {
 	Passed      *bool               `json:"passed,omitempty"`
 	Questions   []int               `json:"questions"` // position -> question_id, set once at CreateAttempt
 	Answers     map[int]redisAnswer `json:"answers"`   // question_id -> answer
+	// question_id -> the numbers drawn for it, set once at CreateAttempt so
+	// that a dynamic question looks the same on every load and is graded
+	// against what the reader saw. Static questions have no entry.
+	Drawn map[int]dynamic.Values `json:"drawn,omitempty"`
 }
 
 // redisAnswer records one graded (or skipped) answer. AnsweredAt gives
@@ -156,7 +163,7 @@ func (q *RedisQuizSessionQueries) save(attempt *redisAttempt) error {
 // CreateAttempt writes a brand-new attempt's blob and its resume index in
 // one Redis pipeline (MULTI/EXEC), so there's no window where one key
 // exists without the other.
-func (q *RedisQuizSessionQueries) CreateAttempt(uuid string, moduleID, userID int, questionOrder []int) error {
+func (q *RedisQuizSessionQueries) CreateAttempt(uuid string, moduleID, userID int, questionOrder []int, drawn map[int]dynamic.Values) error {
 	attempt := &redisAttempt{
 		UUID:      uuid,
 		ModuleID:  moduleID,
@@ -164,6 +171,7 @@ func (q *RedisQuizSessionQueries) CreateAttempt(uuid string, moduleID, userID in
 		Tier:      "standard",
 		StartedAt: time.Now(),
 		Questions: questionOrder,
+		Drawn:     drawn,
 		Answers:   map[int]redisAnswer{},
 	}
 	data, err := json.Marshal(attempt)
@@ -243,6 +251,16 @@ func (q *RedisQuizSessionQueries) AnsweredCount(attemptUUID string) (int, error)
 		return 0, err
 	}
 	return len(attempt.Answers), nil
+}
+
+// DrawnValues returns the numbers drawn for a question when the attempt
+// was created, or nil if there are none.
+func (q *RedisQuizSessionQueries) DrawnValues(attemptUUID string, questionID int) (dynamic.Values, error) {
+	attempt, err := q.load(attemptUUID)
+	if err != nil {
+		return nil, err
+	}
+	return attempt.Drawn[questionID], nil
 }
 
 // QuestionIDAtPosition returns the question_id at a given position in an
@@ -399,7 +417,7 @@ func (q *RedisQuizSessionQueries) ResolveModuleID(listSlug, moduleSlug string) (
 // this query, not a stored entity.
 func (q *RedisQuizSessionQueries) QuestionPool(moduleID int) ([]models.Question, error) {
 	rows, err := q.db.Query(`
-		SELECT DISTINCT q.id, q.uuid, q.type, q.difficulty, q.answer_key
+		SELECT DISTINCT q.id, q.uuid, q.type, q.difficulty, q.answer_key, COALESCE(q.dynamic, '')
 		FROM questions q
 		JOIN question_posts qp ON qp.question_id = q.id
 		JOIN posts p ON p.id = qp.post_id
@@ -415,7 +433,7 @@ func (q *RedisQuizSessionQueries) QuestionPool(moduleID int) ([]models.Question,
 	for rows.Next() {
 		var item models.Question
 		var answerKey string
-		if err := rows.Scan(&item.ID, &item.UUID, &item.Type, &item.Difficulty, &answerKey); err != nil {
+		if err := rows.Scan(&item.ID, &item.UUID, &item.Type, &item.Difficulty, &answerKey, &item.Dynamic); err != nil {
 			return nil, err
 		}
 		item.AnswerKey = []byte(answerKey)
@@ -460,6 +478,14 @@ func (q *RedisQuizSessionQueries) LoadQuestionDelivery(questionID int, lang stri
 		WHERE q.id = ? AND qt.lang = ?
 	`, questionID, lang).Scan(&uuid, &qType, &difficulty, &prompt, &content)
 	return
+}
+
+// QuestionDynamic returns the rules for drawing a question's numbers, or
+// an empty string if it's a static one.
+func (q *RedisQuizSessionQueries) QuestionDynamic(questionID int) (string, error) {
+	var stored sql.NullString
+	err := q.db.QueryRow("SELECT dynamic FROM questions WHERE id = ?", questionID).Scan(&stored)
+	return stored.String, err
 }
 
 // ReinforcementContent returns a question's translated content blob, for
