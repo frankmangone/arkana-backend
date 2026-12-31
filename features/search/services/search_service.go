@@ -9,6 +9,7 @@ package services
 
 import (
 	"bytes"
+	"cmp"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -181,10 +183,10 @@ type meiliFacetSearchResponse struct {
 	} `json:"facetHits"`
 }
 
-// SearchTags runs a facet search over the "tags" attribute of the
-// per-language index: a type-ahead over tag values with post counts,
-// ordered by count (the index's sortFacetValuesBy setting). An empty query
-// returns the most-used tags.
+// SearchTags is a type-ahead over tags with post counts, most used first. It
+// matches the query against tag slugs (a facet search over the per-language
+// index) and against the tags' names in lang. An empty query returns the
+// most-used tags.
 func (s *SearchService) SearchTags(lang, query string) (*models.TagSearchResponse, error) {
 	reqBody := meiliFacetSearchRequest{
 		FacetName:  "tags",
@@ -201,6 +203,15 @@ func (s *SearchService) SearchTags(lang, query string) (*models.TagSearchRespons
 	tags := make([]models.TagHit, 0, len(raw.FacetHits))
 	for _, hit := range raw.FacetHits {
 		tags = append(tags, models.TagHit{Tag: hit.Value, Count: hit.Count})
+	}
+
+	if term := foldName(query); term != "" {
+		byName, err := s.searchTagNames(lang, term, tags)
+		if err != nil {
+			return nil, err
+		}
+		tags = append(tags, byName...)
+		slices.SortStableFunc(tags, func(a, b models.TagHit) int { return cmp.Compare(b.Count, a.Count) })
 	}
 
 	return &models.TagSearchResponse{Query: query, Tags: tags}, nil

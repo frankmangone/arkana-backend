@@ -37,3 +37,9 @@ type SearchResponse struct {
 	Hits               []SearchHit               `json:"hits"`
 	FacetDistribution  map[string]map[string]int `json:"facetDistribution,omitempty"`
 }
+
+// TagName is a tag's display name in one language.
+type TagName struct {
+	Slug string
+	Name string
+}
