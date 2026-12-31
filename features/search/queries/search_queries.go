@@ -1,6 +1,7 @@
 package queries
 
 import (
+	"arkana/features/search/models"
 	dbpkg "arkana/shared/db"
 	"database/sql"
 	"errors"
@@ -9,6 +10,7 @@ import (
 
 type SearchQueries interface {
 	LookupThumbnail(lang, path string) string
+	TagNames(lang string) ([]models.TagName, error)
 }
 
 type SQLSearchQueries struct {
@@ -39,4 +41,30 @@ func (q *SQLSearchQueries) LookupThumbnail(lang, path string) string {
 	}
 
 	return thumbnail.String
+}
+
+// TagNames returns every tag that has a display name in lang, ordered by slug.
+func (q *SQLSearchQueries) TagNames(lang string) ([]models.TagName, error) {
+	rows, err := q.db.Query(
+		`SELECT t.slug, tt.name
+		 FROM tags t
+		 JOIN tag_translations tt ON tt.tag_id = t.id
+		 WHERE tt.lang = ?
+		 ORDER BY t.slug`,
+		lang,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var names []models.TagName
+	for rows.Next() {
+		var name models.TagName
+		if err := rows.Scan(&name.Slug, &name.Name); err != nil {
+			return nil, err
+		}
+		names = append(names, name)
+	}
+	return names, rows.Err()
 }
