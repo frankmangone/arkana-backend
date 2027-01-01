@@ -71,8 +71,16 @@ func (s *ConceptService) Replace(payloads []models.ConceptPayload) (int, error) 
 }
 
 // List returns every concept with its links and translations, ordered by slug.
+// It reads in one transaction, so a publish running at the same time cannot
+// mix two sets together.
 func (s *ConceptService) List() ([]models.Concept, error) {
-	return s.queries.List()
+	var concepts []models.Concept
+	err := dbpkg.Transact(s.db, func(tx *sql.Tx) error {
+		var err error
+		concepts, err = s.queries.WithTx(tx).List()
+		return err
+	})
+	return concepts, err
 }
 
 // parseConcepts reads each payload's files and reports what is wrong with each
