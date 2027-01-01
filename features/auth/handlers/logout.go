@@ -3,7 +3,6 @@ package handlers
 import (
 	"arkana/features/auth/services"
 	"arkana/shared/httputil"
-	"encoding/json"
 	"net/http"
 )
 
@@ -16,8 +15,7 @@ type LogoutRequest struct {
 func LogoutHandler(authService *services.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req LogoutRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			httputil.WriteError(w, http.StatusBadRequest, "Invalid request format")
+		if !httputil.DecodeJSON(w, r, &req) {
 			return
 		}
 

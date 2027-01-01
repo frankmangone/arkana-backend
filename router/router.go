@@ -3,6 +3,7 @@ package router
 import (
 	"arkana/config"
 	"arkana/features/auth"
+	"arkana/features/concepts"
 	"arkana/features/notifications"
 	"arkana/features/posts"
 	"arkana/features/questionflags"
@@ -28,6 +29,7 @@ func Setup(db *sql.DB, cfg *config.Config, redisClient *redis.Client) *mux.Route
 	authMiddleware := auth.Initialize(router, db, cfg)
 	adminAuthMiddleware := adminauth.NewAdminAuthMiddleware(cfg.AdminHMACSecret)
 
+	concepts.Initialize(router, db, adminAuthMiddleware)
 	posts.Initialize(router, db, cfg, authMiddleware, adminAuthMiddleware)
 	questionflags.Initialize(router, db, adminAuthMiddleware, authMiddleware)
 	quizzes.Initialize(router, db, redisClient, adminAuthMiddleware, authMiddleware)

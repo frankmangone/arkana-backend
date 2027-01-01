@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"encoding/json"
 	"net/http"
 
 	"arkana/features/tags/models"
@@ -21,8 +20,7 @@ func NewAdminTagHandler(s *services.TagService) *AdminTagHandler {
 // collection in one call. Add/update only, never deletes.
 func (h *AdminTagHandler) Sync(w http.ResponseWriter, r *http.Request) {
 	var req models.TagSyncRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		httputil.WriteError(w, http.StatusBadRequest, "invalid request")
+	if !httputil.DecodeJSON(w, r, &req) {
 		return
 	}
 	for _, tag := range req.Tags {

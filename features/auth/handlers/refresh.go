@@ -3,7 +3,6 @@ package handlers
 import (
 	"arkana/features/auth/services"
 	"arkana/shared/httputil"
-	"encoding/json"
 	"net/http"
 )
 
@@ -21,8 +20,7 @@ type RefreshResponse struct {
 func RefreshHandler(authService *services.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req RefreshRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			httputil.WriteError(w, http.StatusBadRequest, "Invalid request format")
+		if !httputil.DecodeJSON(w, r, &req) {
 			return
 		}
 
