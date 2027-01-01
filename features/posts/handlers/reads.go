@@ -5,7 +5,6 @@ import (
 	"arkana/features/posts/models"
 	"arkana/features/posts/services"
 	"arkana/shared/httputil"
-	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
@@ -118,8 +117,7 @@ func (h *ReadHandler) ImportReads(w http.ResponseWriter, r *http.Request) {
 
 	r.Body = http.MaxBytesReader(w, r.Body, maxImportBodyBytes)
 	var req models.ImportReadsRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		httputil.WriteError(w, http.StatusBadRequest, "invalid request body")
+	if !httputil.DecodeJSON(w, r, &req) {
 		return
 	}
 	if len(req.Reads) > maxImportReads {

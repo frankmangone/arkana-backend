@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -23,7 +22,10 @@ func NewAdminReadingListHandler(s *services.ReadingListService) *AdminReadingLis
 // reading list's structure by slug.
 func (h *AdminReadingListHandler) Publish(w http.ResponseWriter, r *http.Request) {
 	var req models.ReadingListPayload
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Slug == "" || len(req.Translations) == 0 {
+	if !httputil.DecodeJSON(w, r, &req) {
+		return
+	}
+	if req.Slug == "" || len(req.Translations) == 0 {
 		httputil.WriteError(w, http.StatusBadRequest, "invalid request")
 		return
 	}

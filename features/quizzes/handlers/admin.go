@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -22,8 +21,7 @@ func NewAdminQuestionHandler(s *services.QuestionService) *AdminQuestionHandler 
 // questions in one call. Add/update only: Cleanup is what removes them.
 func (h *AdminQuestionHandler) Publish(w http.ResponseWriter, r *http.Request) {
 	var req models.QuestionPublishRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		httputil.WriteError(w, http.StatusBadRequest, "invalid request")
+	if !httputil.DecodeJSON(w, r, &req) {
 		return
 	}
 	for _, q := range req.Questions {
@@ -51,8 +49,7 @@ func (h *AdminQuestionHandler) Publish(w http.ResponseWriter, r *http.Request) {
 // it sets apply.
 func (h *AdminQuestionHandler) Cleanup(w http.ResponseWriter, r *http.Request) {
 	var req models.QuestionCleanupRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		httputil.WriteError(w, http.StatusBadRequest, "invalid request")
+	if !httputil.DecodeJSON(w, r, &req) {
 		return
 	}
 

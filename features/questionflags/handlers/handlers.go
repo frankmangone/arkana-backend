@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -47,8 +46,7 @@ func (h *QuestionFlagHandler) Create(w http.ResponseWriter, r *http.Request) {
 		Reason string `json:"reason" validate:"required"`
 		Prompt string `json:"prompt"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-		httputil.WriteError(w, http.StatusBadRequest, "invalid payload")
+	if !httputil.DecodeJSON(w, r, &payload) {
 		return
 	}
 	if err := httputil.ValidateRequest(payload); err != nil {

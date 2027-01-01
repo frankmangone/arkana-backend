@@ -4,7 +4,6 @@ import (
 	"arkana/features/auth/middlewares"
 	"arkana/features/posts/services"
 	"arkana/shared/httputil"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -68,8 +67,7 @@ func (h *CommentHandler) CreateComment(w http.ResponseWriter, r *http.Request) {
 		Body     string `json:"body"      validate:"required"`
 		ParentID *int   `json:"parent_id,omitempty"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-		httputil.WriteError(w, http.StatusBadRequest, "invalid payload")
+	if !httputil.DecodeJSON(w, r, &payload) {
 		return
 	}
 

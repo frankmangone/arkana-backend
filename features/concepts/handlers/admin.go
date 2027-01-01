@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
@@ -22,8 +21,7 @@ func NewAdminConceptHandler(s *services.ConceptService) *AdminConceptHandler {
 // Publish handles POST /api/admin/concepts - replaces every concept.
 func (h *AdminConceptHandler) Publish(w http.ResponseWriter, r *http.Request) {
 	var req models.PublishRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		httputil.WriteError(w, http.StatusBadRequest, "invalid request")
+	if !httputil.DecodeJSON(w, r, &req) {
 		return
 	}
 

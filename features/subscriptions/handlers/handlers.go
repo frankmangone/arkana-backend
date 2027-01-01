@@ -7,7 +7,6 @@ import (
 	"arkana/shared/adminauth"
 	"arkana/shared/email"
 	"arkana/shared/httputil"
-	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
@@ -39,7 +38,10 @@ func RegisterRoutes(router *mux.Router, s *services.SubscriptionService, auth *m
 // Subscribe handles POST /api/subscribe (guest signup).
 func (h *SubscriptionHandler) Subscribe(w http.ResponseWriter, r *http.Request) {
 	var req models.SubscribeRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Email == "" {
+	if !httputil.DecodeJSON(w, r, &req) {
+		return
+	}
+	if req.Email == "" {
 		httputil.WriteError(w, http.StatusBadRequest, "invalid request")
 		return
 	}
@@ -55,8 +57,7 @@ func (h *SubscriptionHandler) Subscribe(w http.ResponseWriter, r *http.Request) 
 // Confirm handles POST /api/subscribe/confirm.
 func (h *SubscriptionHandler) Confirm(w http.ResponseWriter, r *http.Request) {
 	var req models.ConfirmRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		httputil.WriteError(w, http.StatusBadRequest, "invalid request")
+	if !httputil.DecodeJSON(w, r, &req) {
 		return
 	}
 
@@ -129,8 +130,7 @@ func (h *SubscriptionHandler) AuthenticatedUnsubscribe(w http.ResponseWriter, r 
 // Unsubscribe handles POST /api/subscriptions/unsubscribe (public, one-click).
 func (h *SubscriptionHandler) Unsubscribe(w http.ResponseWriter, r *http.Request) {
 	var req models.ConfirmRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		httputil.WriteError(w, http.StatusBadRequest, "invalid request")
+	if !httputil.DecodeJSON(w, r, &req) {
 		return
 	}
 
@@ -164,8 +164,7 @@ func parseTestTo(value string) (string, bool) {
 // skipped, and is a 502 when every send failed.
 func (h *SubscriptionHandler) Broadcast(w http.ResponseWriter, r *http.Request) {
 	var req models.BroadcastRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		httputil.WriteError(w, http.StatusBadRequest, "invalid request")
+	if !httputil.DecodeJSON(w, r, &req) {
 		return
 	}
 	if (req.PostID > 0) == (req.PostPath != "") || len(req.PostPath) > maxPostPathBytes {

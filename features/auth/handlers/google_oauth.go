@@ -4,7 +4,6 @@ import (
 	"arkana/features/auth/models"
 	"arkana/features/auth/services"
 	"arkana/shared/httputil"
-	"encoding/json"
 	"log"
 	"net/http"
 )
@@ -21,9 +20,7 @@ func GoogleTokenHandler(authService *services.AuthService, googleOAuthService *s
 		log.Printf("[Google OAuth] Received token exchange request")
 
 		var req GoogleTokenRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			log.Printf("[Google OAuth] Error decoding request: %v", err)
-			httputil.WriteError(w, http.StatusBadRequest, "Invalid request format")
+		if !httputil.DecodeJSON(w, r, &req) {
 			return
 		}
 

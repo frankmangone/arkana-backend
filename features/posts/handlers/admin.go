@@ -4,7 +4,6 @@ import (
 	"arkana/features/posts/models"
 	"arkana/features/posts/services"
 	"arkana/shared/httputil"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -27,7 +26,10 @@ func NewAdminPostHandler(s *services.AdminPostService, posts *services.PostServi
 // Publish handles POST /api/admin/posts.
 func (h *AdminPostHandler) Publish(w http.ResponseWriter, r *http.Request) {
 	var req models.PublishPostRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Path == "" || req.Lang == "" || req.RawContent == "" {
+	if !httputil.DecodeJSON(w, r, &req) {
+		return
+	}
+	if req.Path == "" || req.Lang == "" || req.RawContent == "" {
 		httputil.WriteError(w, http.StatusBadRequest, "invalid request")
 		return
 	}
@@ -52,8 +54,7 @@ func (h *AdminPostHandler) Publish(w http.ResponseWriter, r *http.Request) {
 // Delete handles DELETE /api/admin/posts.
 func (h *AdminPostHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	var req models.DeletePostRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		httputil.WriteError(w, http.StatusBadRequest, "invalid request")
+	if !httputil.DecodeJSON(w, r, &req) {
 		return
 	}
 

@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -124,8 +123,7 @@ func (h *SessionHandler) SubmitAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req models.AnswerRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		httputil.WriteError(w, http.StatusBadRequest, "invalid request")
+	if !httputil.DecodeJSON(w, r, &req) {
 		return
 	}
 	hasResponse := len(req.Response) > 0
